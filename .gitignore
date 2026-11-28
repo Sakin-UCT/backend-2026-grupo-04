@@ -3,3 +3,10 @@ __pycache__/
 *.pyc
 .env
 .vscode
+.coverage
+.coverage.*
+.pytest_cache/
+.ruff_cache/
+htmlcov/
+coverage.xml
+reportes/
