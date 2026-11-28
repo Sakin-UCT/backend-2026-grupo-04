@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, BackgroundTasks, Depends, status
 from sqlalchemy.orm import Session
 
 from app.application.services.recuperacion_service import RecuperacionService
@@ -36,9 +36,13 @@ def get_recuperacion_service(db: Session = Depends(get_db)) -> RecuperacionServi
 )
 def solicitar_recuperacion(
     datos: SolicitudRecuperacion,
+    background_tasks: BackgroundTasks,
     service: RecuperacionService = Depends(get_recuperacion_service),
 ):
-    return service.solicitar(datos.correo)
+    return service.solicitar(
+        datos.correo,
+        programar_envio=background_tasks.add_task,
+    )
 
 
 @router.post(

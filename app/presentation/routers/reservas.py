@@ -2,6 +2,7 @@ from datetime import date
 from typing import Literal
 from fastapi import APIRouter, Depends, Path, Query, status
 from sqlalchemy.orm import Session
+<<<<<<< HEAD
 from app.presentation.dependencies import get_db
 from app.presentation.schemas.reserva_schema import (
     ReservaCreate,
@@ -10,13 +11,24 @@ from app.presentation.schemas.reserva_schema import (
     ReservaPaginada,
 )
 from app.application.services.reserva_service import ReservaService
+=======
+>>>>>>> 98d26363c416bf3f4f2eb65ebf6c7d994a6683a9
 from app.application.services.estacion_service import EstacionService
-from app.infrastructure.repositories.reserva_repo import ReservaRepository
-from app.infrastructure.repositories.estacion_repo import EstacionRepository
-from app.infrastructure.repositories.cliente_repo import ClienteRepository
+from app.application.services.reserva_service import ReservaService
 from app.infrastructure.repositories.categoria_repo import CategoriaRepository
+from app.infrastructure.repositories.cliente_repo import ClienteRepository
+from app.infrastructure.repositories.estacion_repo import EstacionRepository
+from app.infrastructure.repositories.reserva_repo import ReservaRepository
+from app.presentation.dependencies import get_db
+from app.presentation.schemas.reserva_schema import ReservaCreate, ReservaPaginada, ReservaResponse, ReservaUpdate
+from app.presentation.security.usuario_actual import get_usuario_actual
 
-router = APIRouter(prefix="/reservas", tags=["Reservas"])
+router = APIRouter(
+    prefix="/reservas",
+    tags=["Reservas"],
+    dependencies=[Depends(get_usuario_actual)],
+    responses={401: {"description": "Usuario no autenticado"}},
+)
 
 
 def get_reserva_service(db: Session = Depends(get_db)):
