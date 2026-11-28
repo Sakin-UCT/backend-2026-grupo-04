@@ -1,14 +1,5 @@
 from fastapi import APIRouter, Depends, Path, status
 from sqlalchemy.orm import Session
-<<<<<<< HEAD
-from app.presentation.dependencies import get_db
-from app.presentation.schemas.estacion_schema import (
-    EstacionCreate,
-    EstacionUpdate,
-    EstacionResponse,
-)
-=======
->>>>>>> 98d26363c416bf3f4f2eb65ebf6c7d994a6683a9
 from app.application.services.estacion_service import EstacionService
 from app.infrastructure.repositories.categoria_repo import CategoriaRepository
 from app.infrastructure.repositories.estacion_repo import EstacionRepository

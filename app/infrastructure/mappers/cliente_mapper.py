@@ -18,8 +18,5 @@ def a_modelo(entidad: Cliente) -> ClienteModel:
         nombre=entidad.nombre,
         correo=entidad.correo,
         telefono=entidad.telefono,
-<<<<<<< HEAD
-=======
         fecha_registro=entidad.fecha_registro,
->>>>>>> 98d26363c416bf3f4f2eb65ebf6c7d994a6683a9
     )

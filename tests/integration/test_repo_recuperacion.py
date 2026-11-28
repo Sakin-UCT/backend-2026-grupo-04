@@ -9,24 +9,6 @@ from app.infrastructure.models.usuario_model import UsuarioModel
 from app.infrastructure.repositories.token_recuperacion_repo import (
     TokenRecuperacionRepository,
 )
-<<<<<<< HEAD
-
-DB_URL = os.getenv("TEST_DATABASE_URL") or os.getenv("DATABASE_URL")
-
-
-@pytest.fixture
-def db_session():
-    if not DB_URL:
-        pytest.skip("TEST_DATABASE_URL / DATABASE_URL no configurada")
-    engine = create_engine(DB_URL)
-    SessionTesting = sessionmaker(autocommit=False, autoflush=False, bind=engine)
-    session = SessionTesting()
-    try:
-        yield session
-    finally:
-        session.close()
-=======
->>>>>>> 98d26363c416bf3f4f2eb65ebf6c7d994a6683a9
 
 
 @pytest.fixture
@@ -109,8 +91,6 @@ def test_token_caducado_no_se_puede_marcar_usado(db_session, usuario_prueba):
     resultado = repo.marcar_usado(token_hash)
 
     assert resultado is False
-<<<<<<< HEAD
-=======
 
 
 def test_invalidar_pendientes_y_contar_recientes(db_session, usuario_prueba):
@@ -149,4 +129,3 @@ def test_invalidar_pendientes_y_contar_recientes(db_session, usuario_prueba):
 
     assert repo.marcar_usado(hash_1) is False
     assert repo.marcar_usado(hash_2) is False
->>>>>>> 98d26363c416bf3f4f2eb65ebf6c7d994a6683a9

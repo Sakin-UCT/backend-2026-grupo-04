@@ -2,17 +2,6 @@ from datetime import date
 from typing import Literal
 from fastapi import APIRouter, Depends, Path, Query, status
 from sqlalchemy.orm import Session
-<<<<<<< HEAD
-from app.presentation.dependencies import get_db
-from app.presentation.schemas.reserva_schema import (
-    ReservaCreate,
-    ReservaUpdate,
-    ReservaResponse,
-    ReservaPaginada,
-)
-from app.application.services.reserva_service import ReservaService
-=======
->>>>>>> 98d26363c416bf3f4f2eb65ebf6c7d994a6683a9
 from app.application.services.estacion_service import EstacionService
 from app.application.services.reserva_service import ReservaService
 from app.infrastructure.repositories.categoria_repo import CategoriaRepository

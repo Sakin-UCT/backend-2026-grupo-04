@@ -58,19 +58,11 @@ def test_flujo_completo_recuperacion_contrasena():
 
         sol = client.post("/auth/recuperar", json={"correo": correo})
         assert sol.status_code == 200, sol.text
-<<<<<<< HEAD
-        token_recup = sol.json().get("token_debug") or _obtener_token_desde_mailpit(
-            correo
-        )
-        assert token_recup, (
-            "No se pudo obtener el token de recuperación ni por JSON debug ni por Mailpit."
-=======
         token_recup = _obtener_token_desde_mailpit(correo) or sol.json().get(
             "token_debug"
         )
         assert token_recup, (
             "No se pudo obtener el token de recuperación desde Mailpit ni por JSON debug."
->>>>>>> 98d26363c416bf3f4f2eb65ebf6c7d994a6683a9
         )
 
         rest = client.post(
@@ -97,13 +89,9 @@ def test_flujo_completo_recuperacion_contrasena():
             if csrf_cookie:
                 cookies_refresh["csrf_token"] = csrf_cookie
             ref = client.post(
-<<<<<<< HEAD
-                "/auth/refresh", cookies=cookies_refresh, headers=headers_refresh
-=======
                 "/auth/refresh",
                 cookies=cookies_refresh,
                 headers=headers_refresh,
->>>>>>> 98d26363c416bf3f4f2eb65ebf6c7d994a6683a9
             )
             assert ref.status_code in (401, 403)
 
