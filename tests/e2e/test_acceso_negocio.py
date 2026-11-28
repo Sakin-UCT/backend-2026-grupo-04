@@ -69,11 +69,7 @@ def test_acceso_y_negocio():
         assert respuesta.status_code == 200, respuesta.text
         estaciones = respuesta.json()
         estacion = next(
-            (
-                estacion
-                for estacion in estaciones
-                if estacion["estado"] == "disponible"
-            ),
+            (estacion for estacion in estaciones if estacion["estado"] == "disponible"),
             None,
         )
         assert estacion is not None, "No hay estaciones disponibles."

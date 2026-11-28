@@ -1,7 +1,11 @@
 from datetime import datetime, timedelta, timezone
 from unittest.mock import Mock
 import pytest
-from app.application.services.auth_service import MSG_CREDENCIALES, AuthService, Seguridad
+from app.application.services.auth_service import (
+    MSG_CREDENCIALES,
+    AuthService,
+    Seguridad,
+)
 from app.domain.excepciones import NoAutenticadoError
 from app.domain.usuario import Perfil, RefreshToken, Usuario
 
@@ -33,8 +37,7 @@ def servicio(usuario):
     seguridad = Seguridad(
         hashear_password=lambda password: "hash_password",
         verificar_password=lambda password, password_hash: (
-            password == "password-segura-123"
-            and password_hash == "hash_password"
+            password == "password-segura-123" and password_hash == "hash_password"
         ),
         crear_access_token=lambda usuario_id, perfil: "access_token_prueba",
         generar_refresh_token=lambda: "refresh_token_prueba",

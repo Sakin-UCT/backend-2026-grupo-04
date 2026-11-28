@@ -18,8 +18,5 @@ def a_modelo(entidad: Categoria) -> CategoriaModel:
         nombre=entidad.nombre,
         tarifa_hora=entidad.tarifa_hora,
         descripcion=entidad.descripcion,
-<<<<<<< HEAD
-=======
         plataforma=entidad.plataforma,
->>>>>>> 98d26363c416bf3f4f2eb65ebf6c7d994a6683a9
     )

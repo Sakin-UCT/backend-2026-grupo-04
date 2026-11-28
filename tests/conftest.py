@@ -45,6 +45,7 @@ MODELOS_REGISTRADOS = (
     usuario_model,
 )
 
+
 @pytest.fixture(scope="session")
 def bd_migrada():
     """Aplica las migraciones una sola vez por sesión de pruebas."""
@@ -79,6 +80,7 @@ def db_session(bd_migrada):
     finally:
         sesion.close()  # soltar locks antes de truncar
         _vaciar_tablas()
+
 
 @pytest.fixture
 def cliente_api():
