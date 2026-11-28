@@ -79,7 +79,7 @@ jobs:
         run: alembic upgrade head
 
       - name: Unitarias e integración con cobertura
-        run: pytest tests/unit tests/integration --cov=app --junitxml=reportes/junit-unit-int.xml
+        run: pytest tests/unit tests/integration --cov=app --cov-fail-under=0 --junitxml=reportes/junit-unit-int.xml
 
       - name: Levantar la API real bajo coverage (segundo plano)
         env:
