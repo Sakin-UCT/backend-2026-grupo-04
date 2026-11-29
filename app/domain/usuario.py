@@ -18,6 +18,7 @@ class Usuario:
     intentos_fallidos: int = 0
     bloqueado_hasta: datetime | None = None
     activo: bool = True
+    token_version: int = 0
     fecha_creacion: datetime | None = None
 
 

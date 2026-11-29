@@ -99,3 +99,8 @@ def test_refresh_token_opaco_y_hash_sha256():
     assert hash_a != token_a
     assert hashear_refresh(token_a) == hash_a
     assert hashear_refresh(token_b) != hash_a
+
+
+def test_access_token_incluye_la_version_de_sesion():
+    assert decodificar_access_token(crear_access_token(7, "cliente"))["ver"] == 0
+    assert decodificar_access_token(crear_access_token(7, "cliente", 3))["ver"] == 3

@@ -19,7 +19,7 @@ MSG_CREDENCIALES = "Credenciales inválidas"
 class Seguridad:
     hashear_password: Callable[[str], str]
     verificar_password: Callable[[str, str], bool]
-    crear_access_token: Callable[[int, str], str]
+    crear_access_token: Callable[[int, str, int], str]
     generar_refresh_token: Callable[[], str]
     hashear_refresh: Callable[[str], str]
 
@@ -119,7 +119,9 @@ class AuthService:
             expira_en=_ahora() + timedelta(days=DIAS_REFRESH),
         )
         guardado = self.refresh_repo.crear(token)
-        access = self.seguridad.crear_access_token(usuario.id, usuario.perfil.value)
+        access = self.seguridad.crear_access_token(
+            usuario.id, usuario.perfil.value, usuario.token_version
+        )
         return Sesion(
             access_token=access,
             refresh_token=claro,

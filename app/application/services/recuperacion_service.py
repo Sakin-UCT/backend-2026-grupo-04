@@ -103,6 +103,7 @@ class RecuperacionService:
         usuario.password_hash = hashear_password(nueva_password)
         usuario.intentos_fallidos = 0
         usuario.bloqueado_hasta = None
+        usuario.token_version += 1
         self.usuario_repo.actualizar(usuario)
 
         self.refresh_repo.revocar_todos(usuario_id)
