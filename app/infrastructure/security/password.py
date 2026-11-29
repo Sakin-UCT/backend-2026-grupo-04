@@ -11,5 +11,5 @@ def hashear_password(password: str):
 def verificar_password(password: str, hash: str):
     try:
         return _ph.verify(hash, password)
-    except (VerifyMismatchError, InvalidHashError):
+    except VerifyMismatchError, InvalidHashError:
         return False

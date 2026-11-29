@@ -47,9 +47,7 @@ class RecuperacionService:
             }
 
         desde = ahora - timedelta(minutes=VENTANA_MINUTOS)
-        recientes = self.token_recuperacion_repo.contar_recientes(
-            usuario.id, desde
-        )
+        recientes = self.token_recuperacion_repo.contar_recientes(usuario.id, desde)
 
         if recientes >= MAX_SOLICITUDES_VENTANA:
             return {
@@ -79,9 +77,7 @@ class RecuperacionService:
                 token_plano,
             )
         else:
-            self.enviador.enviar_recuperacion(
-                usuario.correo, token_plano
-            )
+            self.enviador.enviar_recuperacion(usuario.correo, token_plano)
 
         if os.getenv("RECUPERACION_DEV_JSON", "false").lower() == "true":
             token_debug = token_plano
@@ -116,9 +112,7 @@ class RecuperacionService:
         usuario = self.usuario_repo.buscar_por_id(usuario_id)
 
         if usuario is None or not usuario.activo:
-            raise ReglaNegocioError(
-                "No fue posible restablecer la contraseña."
-            )
+            raise ReglaNegocioError("No fue posible restablecer la contraseña.")
 
         usuario.password_hash = hashear_password(nueva_password)
         usuario.intentos_fallidos = 0

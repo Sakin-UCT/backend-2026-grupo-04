@@ -38,16 +38,12 @@ def test_engine():
     with engine_base.begin() as connection:
         connection.execute(text(f'CREATE SCHEMA "{esquema}"'))
 
-    url_esquema = url.update_query_dict(
-        {"options": f"-csearch_path={esquema}"}
-    )
+    url_esquema = url.update_query_dict({"options": f"-csearch_path={esquema}"})
 
     engine = create_engine(url_esquema)
 
     entorno = os.environ.copy()
-    entorno["DATABASE_URL"] = url_esquema.render_as_string(
-        hide_password=False
-    )
+    entorno["DATABASE_URL"] = url_esquema.render_as_string(hide_password=False)
 
     try:
         subprocess.run(
@@ -62,9 +58,7 @@ def test_engine():
         engine.dispose()
 
         with engine_base.begin() as connection:
-            connection.execute(
-                text(f'DROP SCHEMA "{esquema}" CASCADE')
-            )
+            connection.execute(text(f'DROP SCHEMA "{esquema}" CASCADE'))
 
         engine_base.dispose()
 

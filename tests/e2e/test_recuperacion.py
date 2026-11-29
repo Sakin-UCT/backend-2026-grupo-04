@@ -5,20 +5,14 @@ import time
 import httpx
 import pytest
 
-API_BASE_URL = os.getenv(
-    "API_BASE_URL", "http://127.0.0.1:8000"
-).rstrip("/")
+API_BASE_URL = os.getenv("API_BASE_URL", "http://127.0.0.1:8000").rstrip("/")
 
 MAILPIT_API_URL = (
-    os.getenv("MAILPIT_API_URL")
-    or os.getenv("MAILPIT_URL")
-    or "http://127.0.0.1:8025"
+    os.getenv("MAILPIT_API_URL") or os.getenv("MAILPIT_URL") or "http://127.0.0.1:8025"
 ).rstrip("/")
 
 
-def _obtener_token_desde_mailpit(
-    correo: str, intentos: int = 10
-) -> str | None:
+def _obtener_token_desde_mailpit(correo: str, intentos: int = 10) -> str | None:
     for _ in range(intentos):
         try:
             resp = httpx.get(
@@ -30,9 +24,7 @@ def _obtener_token_desde_mailpit(
                 mensajes = resp.json().get("messages", [])
 
                 for msg in mensajes:
-                    destinatarios = [
-                        t.get("Address") for t in msg.get("To", [])
-                    ]
+                    destinatarios = [t.get("Address") for t in msg.get("To", [])]
 
                     if correo in destinatarios:
                         detalle = httpx.get(
