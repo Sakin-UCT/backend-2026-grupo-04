@@ -45,8 +45,9 @@ def _decodificar(token: str, tipo: str):
     return datos
 
 
-def crear_access_token(usuario_id: int, perfil: str):
-    return _crear({"sub": str(usuario_id), "perfil": perfil}, "access", ACCESS_MINUTOS)
+def crear_access_token(usuario_id: int, perfil: str, version: int = 0):
+    claims = {"sub": str(usuario_id), "perfil": perfil, "ver": version}
+    return _crear(claims, "access", ACCESS_MINUTOS)
 
 
 def decodificar_access_token(token: str):

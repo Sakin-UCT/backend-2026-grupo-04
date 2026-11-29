@@ -53,6 +53,7 @@ def test_flujo_completo_recuperacion_contrasena():
             json={"correo": correo, "password": password_inicial},
         )
         assert login_inicial.status_code == 200, login_inicial.text
+        access_anterior = login_inicial.json()["access_token"]
         refresh_cookie = login_inicial.cookies.get("refresh_token")
         csrf_cookie = login_inicial.cookies.get("csrf_token")
 
@@ -76,6 +77,12 @@ def test_flujo_completo_recuperacion_contrasena():
             json={"token": token_recup, "nueva_password": "OtraClaveMasSegura789!"},
         )
         assert reuso.status_code in (400, 401), reuso.text
+
+        me_anterior = client.get(
+            "/auth/me",
+            headers={"Authorization": f"Bearer {access_anterior}"},
+        )
+        assert me_anterior.status_code == 401, me_anterior.text
 
         login_viejo = client.post(
             "/auth/login",

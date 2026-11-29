@@ -39,7 +39,7 @@ def servicio(usuario):
         verificar_password=lambda password, password_hash: (
             password == "password-segura-123" and password_hash == "hash_password"
         ),
-        crear_access_token=lambda usuario_id, perfil: "access_token_prueba",
+        crear_access_token=lambda usuario_id, perfil, version: "access_token_prueba",
         generar_refresh_token=lambda: "refresh_token_prueba",
         hashear_refresh=lambda token: f"hash_{token}",
     )

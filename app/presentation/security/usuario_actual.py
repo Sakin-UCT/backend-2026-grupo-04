@@ -36,4 +36,7 @@ def get_usuario_actual(
     if usuario is None or not usuario.activo:
         raise NoAutenticadoError("Usuario no encontrado o inactivo.")
 
+    if payload.get("ver", 0) != usuario.token_version:
+        raise NoAutenticadoError("Sesión invalidada. Inicia sesión nuevamente.")
+
     return usuario

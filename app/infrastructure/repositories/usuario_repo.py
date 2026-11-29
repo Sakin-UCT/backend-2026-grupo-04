@@ -50,6 +50,7 @@ class UsuarioRepository:
         modelo.intentos_fallidos = usuario.intentos_fallidos
         modelo.bloqueado_hasta = usuario.bloqueado_hasta
         modelo.activo = usuario.activo
+        modelo.token_version = usuario.token_version
 
         try:
             self.db.commit()

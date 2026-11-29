@@ -10,7 +10,6 @@ from app.presentation.schemas.estacion_schema import (
     EstacionUpdate,
 )
 from app.presentation.security.permisos import requiere_perfil
-from app.presentation.security.usuario_actual import get_usuario_actual
 
 router = APIRouter(prefix="/estaciones", tags=["Estaciones"])
 
@@ -25,13 +24,14 @@ def get_estacion_service(db: Session = Depends(get_db)):
     "",
     status_code=status.HTTP_201_CREATED,
     response_model=EstacionResponse,
-    dependencies=[Depends(get_usuario_actual)],
+    dependencies=[Depends(requiere_perfil("encargado"))],
     summary="Crear una estación",
     description="Registra una estación nueva asociada a una categoría existente. "
     "Queda disponible por defecto.",
     responses={
         401: {"description": "Usuario no autenticado"},
         404: {"description": "La categoría indicada no existe"},
+        403: {"description": "Permisos insuficientes"},
         409: {"description": "Ya existe una estación con ese código"},
         422: {"description": "Datos inválidos"},
     },

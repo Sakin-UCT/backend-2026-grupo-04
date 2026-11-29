@@ -5,6 +5,7 @@ from app.application.services.cliente_service import ClienteService
 from app.domain.usuario import Usuario
 from app.infrastructure.repositories.cliente_repo import ClienteRepository
 from app.presentation.dependencies import get_db
+from app.presentation.security.permisos import requiere_perfil
 from app.presentation.schemas.cliente_schema import (
     ClienteCreate,
     ClienteResponse,
@@ -109,6 +110,7 @@ def actualizar_cliente(
     responses={
         204: {"description": "Cliente eliminado exitosamente (sin contenido)"},
         401: {"description": "No autenticado"},
+        403: {"description": "Sin permiso: se requiere perfil encargado"},
         404: {"description": "Cliente no encontrado"},
         409: {
             "description": "Conflicto: no se puede eliminar un cliente con reservas asociadas"
@@ -118,7 +120,7 @@ def actualizar_cliente(
 def eliminar_cliente(
     cliente_id: int,
     service: ClienteService = Depends(get_cliente_service),
-    _usuario: Usuario = Depends(get_usuario_actual),
+    _usuario: Usuario = Depends(requiere_perfil("encargado")),
 ):
     service.eliminar(cliente_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -14,6 +14,7 @@ def a_dominio(modelo: UsuarioModel) -> Usuario:
         intentos_fallidos=modelo.intentos_fallidos,
         bloqueado_hasta=modelo.bloqueado_hasta,
         activo=modelo.activo,
+        token_version=modelo.token_version,
         fecha_creacion=modelo.fecha_creacion,
     )
 
@@ -30,6 +31,7 @@ def a_modelo(entidad: Usuario) -> UsuarioModel:
         intentos_fallidos=entidad.intentos_fallidos,
         bloqueado_hasta=entidad.bloqueado_hasta,
         activo=entidad.activo,
+        token_version=entidad.token_version,
         fecha_creacion=entidad.fecha_creacion,
     )
 

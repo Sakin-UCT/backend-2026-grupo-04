@@ -80,3 +80,28 @@ def test_patch_estacion_exige_perfil_encargado():
             client.patch(
                 url, json={"estado": estado_original}, headers=_bearer(token_encargado)
             )
+
+
+def test_operaciones_de_gestion_exigen_perfil_encargado():
+    with httpx.Client(base_url=API_BASE_URL.rstrip("/"), timeout=10.0) as client:
+        correo = f"e2e_gestion_{uuid.uuid4().hex[:12]}@gamer.cl"
+        password = secrets.token_urlsafe(16)
+        registro = client.post(
+            "/auth/registro", json={"correo": correo, "password": password}
+        )
+        assert registro.status_code == 201, registro.text
+        cabecera = _bearer(_login(client, correo, password))
+
+        # el permiso se comprueba antes de buscar el recurso, por eso basta un id falso
+        borrar = client.delete("/clientes/999999", headers=cabecera)
+        assert borrar.status_code == 403, borrar.text
+
+        crear = client.post(
+            "/estaciones",
+            json={"codigo": "NOPE-1", "ubicacion": "Sin permiso", "categoria_id": 1},
+            headers=cabecera,
+        )
+        assert crear.status_code == 403, crear.text
+
+        sin_token = client.delete("/clientes/999999")
+        assert sin_token.status_code == 401, sin_token.text
