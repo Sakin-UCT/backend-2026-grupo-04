@@ -9,7 +9,12 @@ from app.infrastructure.repositories.cliente_repo import ClienteRepository
 from app.infrastructure.repositories.estacion_repo import EstacionRepository
 from app.infrastructure.repositories.reserva_repo import ReservaRepository
 from app.presentation.dependencies import get_db
-from app.presentation.schemas.reserva_schema import ReservaCreate, ReservaPaginada, ReservaResponse, ReservaUpdate
+from app.presentation.schemas.reserva_schema import (
+    ReservaCreate,
+    ReservaPaginada,
+    ReservaResponse,
+    ReservaUpdate,
+)
 from app.presentation.security.usuario_actual import get_usuario_actual
 
 router = APIRouter(
@@ -93,7 +98,9 @@ def obtener_reserva(
     description="Actualiza el estado de la reserva. Solo se puede completar "
     "una reserva que estaba en curso.",
     responses={
-        400: {"description": "RN3: no se puede completar una reserva que no estaba en curso"},
+        400: {
+            "description": "RN3: no se puede completar una reserva que no estaba en curso"
+        },
         404: {"description": "La reserva no existe"},
         422: {"description": "Estado inválido"},
     },

@@ -1,0 +1,178 @@
+name: CI Centro Gamer
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:15-alpine
+
+        env:
+          POSTGRES_USER: gamer
+          POSTGRES_PASSWORD: gamer_ci
+          POSTGRES_DB: centro_gamer_test
+
+        ports:
+          - 5432:5432
+
+        options: >-
+          --health-cmd "pg_isready -U gamer -d centro_gamer_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+      mailpit:
+        image: axllent/mailpit:latest
+
+        ports:
+          - 1025:1025
+          - 8025:8025
+
+    env:
+      DATABASE_URL: postgresql+psycopg2://gamer:gamer_ci@localhost:5432/centro_gamer_ci
+      TEST_DATABASE_URL: postgresql+psycopg2://gamer:gamer_ci@localhost:5432/centro_gamer_test
+
+      JWT_SECRET: secreto-exclusivo-de-pruebas-ci-123456789
+      COOKIE_SECURE: "false"
+      CORS_ORIGINS: http://localhost:3000
+
+      SMTP_HOST: localhost
+      SMTP_PORT: 1025
+      MAIL_FROM: no-reply@centrogamer.cl
+      MAILPIT_URL: http://localhost:8025
+
+      API_BASE_URL: http://127.0.0.1:8000
+      FRONTEND_RESET_URL: http://127.0.0.1:8000/restablecer
+      RECUPERACION_DEV_JSON: "false"
+
+      SEED_ENCARGADO_PASSWORD: EncargadoPruebas123!
+      SEED_CLIENTE_PASSWORD: ClientePruebas123!
+
+      GIT_SHA: ${{ github.sha }}
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Instalar dependencias
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Verificar linter
+        run: ruff check .
+
+      - name: Verificar formato
+        run: ruff format --check .
+
+      - name: Crear directorio de reportes
+        run: mkdir -p reportes
+
+      - name: Crear base de datos para E2E
+        run: |
+          python - <<'PY'
+          import psycopg2
+
+          conexion = psycopg2.connect(
+              host="localhost",
+              user="gamer",
+              password="gamer_ci",
+              dbname="postgres",
+          )
+
+          conexion.autocommit = True
+
+          with conexion.cursor() as cursor:
+              cursor.execute("CREATE DATABASE centro_gamer_ci")
+
+          conexion.close()
+          PY
+
+      - name: Aplicar migraciones
+        run: alembic upgrade head
+
+      - name: Verificar migraciones
+        run: |
+          alembic check
+          alembic heads
+
+      - name: Ejecutar seeder
+        run: python -m app.infrastructure.seeders.seed
+
+      - name: Ejecutar pruebas unitarias
+        run: |
+          coverage run --parallel-mode -m pytest \
+            tests/unit -v \
+            --junitxml=reportes/unit.xml
+
+      - name: Ejecutar pruebas de integración
+        run: |
+          coverage run --parallel-mode -m pytest \
+            tests/integration -v \
+            --junitxml=reportes/integration.xml
+
+      - name: Ejecutar pruebas E2E
+        run: |
+          coverage run --parallel-mode -m uvicorn \
+            app.main:app \
+            --host 127.0.0.1 \
+            --port 8000 > reportes/api.log 2>&1 &
+
+          API_PID=$!
+
+          detener_api() {
+            kill -INT "$API_PID" 2>/dev/null || true
+            wait "$API_PID" 2>/dev/null || true
+          }
+
+          trap detener_api EXIT
+
+          for i in $(seq 1 30); do
+            if curl -fsS "$API_BASE_URL/health" > /dev/null; then
+              break
+            fi
+
+            sleep 2
+          done
+
+          curl -fsS "$API_BASE_URL/health"
+
+          python -m pytest tests/e2e -v \
+            --junitxml=reportes/e2e.xml
+
+      - name: Verificar cobertura
+        run: |
+          coverage combine
+          coverage xml --fail-under=0 -o reportes/coverage.xml
+          coverage html --fail-under=0 -d reportes/htmlcov
+          coverage report --fail-under=85
+
+      - name: Mostrar logs si ocurre un error
+        if: failure()
+        run: |
+          if [ -f reportes/api.log ]; then
+            cat reportes/api.log
+          fi
+
+      - name: Publicar reportes
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reportes-ci
+          path: reportes/
+          if-no-files-found: ignore
+          retention-days: 14

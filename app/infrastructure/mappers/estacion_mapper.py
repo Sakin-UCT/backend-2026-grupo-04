@@ -1,22 +1,22 @@
-from app.domain.estacion import Estacion
+from app.domain.estacion import Estacion, EstadoEstacion
 from app.infrastructure.models.estacion_model import EstacionModel
 
 
 def a_dominio(modelo: EstacionModel) -> Estacion:
     return Estacion(
         id=modelo.id,
-        nombre=modelo.nombre,
+        codigo=modelo.codigo,
+        ubicacion=modelo.ubicacion,
         categoria_id=modelo.categoria_id,
-        estado=modelo.estado,
-        precio_hora=modelo.precio_hora,
+        estado=EstadoEstacion(modelo.estado),
     )
 
 
 def a_modelo(entidad: Estacion) -> EstacionModel:
     return EstacionModel(
         id=entidad.id,
-        nombre=entidad.nombre,
+        codigo=entidad.codigo,
+        ubicacion=entidad.ubicacion,
         categoria_id=entidad.categoria_id,
-        estado=entidad.estado,
-        precio_hora=entidad.precio_hora,
+        estado=EstadoEstacion(entidad.estado).value,
     )

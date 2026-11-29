@@ -1,0 +1,94 @@
+name: Build Centro Gamer
+
+on:
+  workflow_run:
+    workflows:
+      - CI Centro Gamer
+    types:
+      - completed
+    branches:
+      - main
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: build-centro-gamer-main
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+
+    runs-on: ubuntu-latest
+
+    env:
+      REVISION: ${{ github.event.workflow_run.head_sha }}
+
+    steps:
+      - name: Descargar revisión validada
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+
+      - name: Configurar nombre de imagen
+        id: imagen
+        run: |
+          echo "nombre=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+
+      - name: Autenticarse en GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Configurar Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Verificar revisión de main
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ACTUAL=$(gh api \
+            "repos/$GITHUB_REPOSITORY/git/ref/heads/main" \
+            --jq '.object.sha')
+
+          if [ "$ACTUAL" != "$REVISION" ]; then
+            echo "Existe una revisión más reciente en main."
+            exit 1
+          fi
+
+      - name: Construir y publicar imagen
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          push: true
+
+          build-args: |
+            GIT_SHA=${{ github.event.workflow_run.head_sha }}
+
+          tags: |
+            ${{ steps.imagen.outputs.nombre }}:latest
+            ${{ steps.imagen.outputs.nombre }}:${{ github.event.workflow_run.head_sha }}
+
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.event.workflow_run.head_sha }}
+
+      - name: Registrar revisión publicada
+        run: |
+          mkdir -p publicacion
+          printf '%s\n' "$REVISION" > publicacion/revision.txt
+
+      - name: Publicar información de la imagen
+        uses: actions/upload-artifact@v4
+        with:
+          name: imagen-publicada
+          path: publicacion/
+          retention-days: 14

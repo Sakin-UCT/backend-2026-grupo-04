@@ -1,17 +1,30 @@
 import os
 from fastapi import APIRouter, Depends, Request, Response, status
 from sqlalchemy.orm import Session
-from app.application.services.auth_service import DIAS_REFRESH, AuthService, Seguridad, Sesion
+from app.application.services.auth_service import (
+    DIAS_REFRESH,
+    AuthService,
+    Seguridad,
+    Sesion,
+)
 from app.domain.excepciones import NoAutenticadoError
 from app.domain.usuario import Usuario
 from app.infrastructure.repositories.refresh_token_repo import RefreshTokenRepository
 from app.infrastructure.repositories.usuario_repo import UsuarioRepository
 from app.infrastructure.security.jwt_handler import crear_access_token
 from app.infrastructure.security.password import hashear_password, verificar_password
-from app.infrastructure.security.token_hash import generar_refresh_token, hashear_refresh
+from app.infrastructure.security.token_hash import (
+    generar_refresh_token,
+    hashear_refresh,
+)
 from app.presentation.dependencies import get_db
-from app.presentation.schemas.auth_schemas import LoginRequest, RegistroRequest, TokenResponse, UsuarioResponse
-from app.presentation.security.csrf import generar_csrf_token,verificar_csrf
+from app.presentation.schemas.auth_schemas import (
+    LoginRequest,
+    RegistroRequest,
+    TokenResponse,
+    UsuarioResponse,
+)
+from app.presentation.security.csrf import generar_csrf_token, verificar_csrf
 from app.presentation.security.usuario_actual import get_usuario_actual
 
 router = APIRouter(prefix="/auth", tags=["Autenticación"])

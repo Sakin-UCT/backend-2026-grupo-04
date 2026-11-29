@@ -4,7 +4,11 @@ from app.application.services.estacion_service import EstacionService
 from app.infrastructure.repositories.categoria_repo import CategoriaRepository
 from app.infrastructure.repositories.estacion_repo import EstacionRepository
 from app.presentation.dependencies import get_db
-from app.presentation.schemas.estacion_schema import EstacionCreate, EstacionResponse, EstacionUpdate
+from app.presentation.schemas.estacion_schema import (
+    EstacionCreate,
+    EstacionResponse,
+    EstacionUpdate,
+)
 from app.presentation.security.permisos import requiere_perfil
 from app.presentation.security.usuario_actual import get_usuario_actual
 

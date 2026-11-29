@@ -5,4 +5,9 @@ alembic
 psycopg2-binary
 pydantic[email]
 python-dotenv
- 
+argon2-cffi
+PyJWT
+pytest
+pytest-cov
+httpx
+ruff
