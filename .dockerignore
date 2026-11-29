@@ -1,4 +1,5 @@
-.env*
+.env
+.env.*
 .venv/
 .git/
 __pycache__/
@@ -11,8 +12,8 @@ __pycache__/
 coverage.xml
 htmlcov/
 reportes/
-tests_manual/
 tests/
+tests_manual/
 docs/
 .vscode/
 .idea/

@@ -2,11 +2,13 @@
 __pycache__/
 *.pyc
 .env
-.vscode
-.coverage
-.coverage.*
+.vscode/
+.idea/
 .pytest_cache/
 .ruff_cache/
-htmlcov/
+.coverage
+.coverage.*
 coverage.xml
+htmlcov/
 reportes/
+*.swp
