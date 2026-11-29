@@ -1,0 +1,197 @@
+@baseUrl = http://127.0.0.1:8000
+@correo = recuperacion.manual@gamer.cl
+@passwordAnterior = ClaveAnterior123456!
+@passwordNueva = ClaveNuevaSegura456789!
+
+# Obtener desde el correo recibido en Mailpit.
+@tokenRecuperacion = PEGAR_TOKEN_DE_MAILPIT
+
+# Obtener desde Set-Cookie del login inicial.
+@refreshAnterior = PEGAR_REFRESH_TOKEN
+@csrfAnterior = PEGAR_CSRF_TOKEN
+
+### ============================================================================
+### 1. REGISTRAR USUARIO DE PRUEBAS
+### Esperado: 201 Created
+### ============================================================================
+POST {{baseUrl}}/auth/registro
+Content-Type: application/json
+
+{
+    "correo": "{{correo}}",
+    "password": "{{passwordAnterior}}"
+}
+
+### ============================================================================
+### 2. INICIAR SESIÓN CON CONTRASEÑA ORIGINAL
+### Esperado: 200 OK
+### Copiar refresh_token y csrf_token en las variables superiores.
+### ============================================================================
+# @name loginAnterior
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+    "correo": "{{correo}}",
+    "password": "{{passwordAnterior}}"
+}
+
+###
+@accessAnterior = {{loginAnterior.response.body.$.access_token}}
+
+### ============================================================================
+### 3. COMPROBAR ACCESS TOKEN ANTES DE RECUPERACIÓN
+### Esperado: 200 OK
+### ============================================================================
+GET {{baseUrl}}/auth/me
+Authorization: Bearer {{accessAnterior}}
+
+### ============================================================================
+### 4. SOLICITAR RECUPERACIÓN PARA CORREO INEXISTENTE
+### Esperado: 200 OK con mensaje genérico
+### ============================================================================
+POST {{baseUrl}}/auth/recuperar
+Content-Type: application/json
+
+{
+    "correo": "inexistente.recuperacion@gamer.cl"
+}
+
+### ============================================================================
+### 5. SOLICITAR RECUPERACIÓN PARA USUARIO EXISTENTE
+### Esperado: 200 OK con el mismo mensaje genérico.
+### Revisar Mailpit en http://localhost:8025
+### Copiar el token recibido en tokenRecuperacion.
+### ============================================================================
+POST {{baseUrl}}/auth/recuperar
+Content-Type: application/json
+
+{
+    "correo": "{{correo}}"
+}
+
+### ============================================================================
+### 6. UTILIZAR TOKEN DE RECUPERACIÓN COMO ACCESS TOKEN
+### Esperado: 401 Unauthorized
+### ============================================================================
+GET {{baseUrl}}/auth/me
+Authorization: Bearer {{tokenRecuperacion}}
+
+### ============================================================================
+### 7. UTILIZAR ACCESS TOKEN COMO TOKEN DE RECUPERACIÓN
+### Esperado: 400 Bad Request
+### ============================================================================
+POST {{baseUrl}}/auth/restablecer
+Content-Type: application/json
+
+{
+    "token": "{{accessAnterior}}",
+    "nueva_password": "{{passwordNueva}}"
+}
+
+### ============================================================================
+### 8. RESTABLECER CONTRASEÑA CON TOKEN INVÁLIDO
+### Esperado: 400 Bad Request
+### ============================================================================
+POST {{baseUrl}}/auth/restablecer
+Content-Type: application/json
+
+{
+    "token": "token_recuperacion_invalido",
+    "nueva_password": "{{passwordNueva}}"
+}
+
+### ============================================================================
+### 9. RESTABLECER CON CONTRASEÑA DEMASIADO CORTA
+### Esperado: 422 Unprocessable Entity
+### ============================================================================
+POST {{baseUrl}}/auth/restablecer
+Content-Type: application/json
+
+{
+    "token": "{{tokenRecuperacion}}",
+    "nueva_password": "123"
+}
+
+### ============================================================================
+### 10. RESTABLECER CONTRASEÑA CORRECTAMENTE
+### Esperado: 200 OK
+### ============================================================================
+POST {{baseUrl}}/auth/restablecer
+Content-Type: application/json
+
+{
+    "token": "{{tokenRecuperacion}}",
+    "nueva_password": "{{passwordNueva}}"
+}
+
+### ============================================================================
+### 11. UTILIZAR ACCESS TOKEN ANTERIOR AL RESTABLECIMIENTO
+### Esperado: 401 Unauthorized
+### Verifica token_version.
+### ============================================================================
+GET {{baseUrl}}/auth/me
+Authorization: Bearer {{accessAnterior}}
+
+### ============================================================================
+### 12. UTILIZAR REFRESH TOKEN ANTERIOR AL RESTABLECIMIENTO
+### Esperado: 401 Unauthorized
+### Verifica revocación de sesiones anteriores.
+### ============================================================================
+POST {{baseUrl}}/auth/refresh
+Cookie: refresh_token={{refreshAnterior}}; csrf_token={{csrfAnterior}}
+X-CSRF-Token: {{csrfAnterior}}
+
+### ============================================================================
+### 13. REUTILIZAR TOKEN DE RECUPERACIÓN
+### Esperado: 400 Bad Request
+### ============================================================================
+POST {{baseUrl}}/auth/restablecer
+Content-Type: application/json
+
+{
+    "token": "{{tokenRecuperacion}}",
+    "nueva_password": "OtraClaveSegura987654!"
+}
+
+### ============================================================================
+### 14. INICIAR SESIÓN CON CONTRASEÑA ANTERIOR
+### Esperado: 401 Unauthorized
+### ============================================================================
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+    "correo": "{{correo}}",
+    "password": "{{passwordAnterior}}"
+}
+
+### ============================================================================
+### 15. INICIAR SESIÓN CON CONTRASEÑA NUEVA
+### Esperado: 200 OK
+### ============================================================================
+# @name loginNuevo
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+    "correo": "{{correo}}",
+    "password": "{{passwordNueva}}"
+}
+
+###
+@accessNuevo = {{loginNuevo.response.body.$.access_token}}
+
+### ============================================================================
+### 16. CONSULTAR USUARIO CON ACCESS TOKEN NUEVO
+### Esperado: 200 OK
+### ============================================================================
+GET {{baseUrl}}/auth/me
+Authorization: Bearer {{accessNuevo}}
+
+### ============================================================================
+### 17. VOLVER A COMPROBAR ACCESS TOKEN ANTERIOR
+### Esperado: 401 Unauthorized
+### ============================================================================
+GET {{baseUrl}}/auth/me
+Authorization: Bearer {{accessAnterior}}

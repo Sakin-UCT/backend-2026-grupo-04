@@ -1,131 +1,149 @@
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from app.domain.usuario import Perfil, TokenRecuperacion
-from app.infrastructure.models.cliente_model import ClienteModel
-from app.infrastructure.models.token_recuperacion_model import TokenRecuperacionModel
-from app.infrastructure.models.usuario_model import UsuarioModel
-from app.infrastructure.repositories.token_recuperacion_repo import (
-    TokenRecuperacionRepository,
-)
+from app.domain.excepciones import ConflictoError
+from app.domain.usuario import Perfil, RefreshToken, Usuario
+from app.infrastructure.repositories.refresh_token_repo import RefreshTokenRepository
+from app.infrastructure.repositories.usuario_repo import UsuarioRepository
 
 
-@pytest.fixture
-def usuario_prueba(db_session):
-    ahora = datetime.now(UTC)
-    marca = int(ahora.timestamp() * 1_000_000)
+def _construir_usuario(correo: str, cliente_id: int | None = None) -> Usuario:
+    ahora = datetime.now(timezone.utc)
 
-    cliente = ClienteModel(
-        nombre="Cliente Test Recuperacion",
-        correo=f"cliente_recup_{marca}@gamer.cl",
-        telefono="+56912345678",
-        fecha_registro=ahora,
-    )
-    db_session.add(cliente)
-    db_session.commit()
-    db_session.refresh(cliente)
-
-    usuario = UsuarioModel(
-        correo=f"usuario_recup_{marca}@gamer.cl",
-        password_hash="hash_dummy_para_test_integracion",
-        perfil=Perfil.CLIENTE.value,
-        cliente_id=cliente.id,
+    return Usuario(
+        id=None,
+        correo=correo,
+        password_hash="$argon2id$v=19$m=65536,t=3,p=4$test_salt$test_hash",
+        perfil=Perfil.CLIENTE,
+        cliente_id=cliente_id,
         intentos_fallidos=0,
         bloqueado_hasta=None,
         activo=True,
         fecha_creacion=ahora,
     )
-    db_session.add(usuario)
-    db_session.commit()
-    db_session.refresh(usuario)
-
-    yield usuario
-
-    db_session.query(TokenRecuperacionModel).filter(
-        TokenRecuperacionModel.usuario_id == usuario.id
-    ).delete()
-    db_session.query(UsuarioModel).filter(UsuarioModel.id == usuario.id).delete()
-    db_session.query(ClienteModel).filter(ClienteModel.id == cliente.id).delete()
-    db_session.commit()
 
 
-def test_marcar_usado_es_unico_y_atomico(db_session, usuario_prueba):
-    repo = TokenRecuperacionRepository(db_session)
-    ahora = datetime.now(UTC)
-    token_hash = f"hash_unico_{int(ahora.timestamp() * 1_000_000)}"
+def test_crear_buscar_y_conflicto_correo_usuario(db_session):
+    repo = UsuarioRepository(db_session)
+    usuario = _construir_usuario("jugador@centro.cl")
 
-    guardado = repo.crear(
-        TokenRecuperacion(
-            usuario_id=usuario_prueba.id,
-            token_hash=token_hash,
-            expira_en=ahora + timedelta(minutes=15),
-            usado=False,
-            creado_en=ahora,
-        )
-    )
-    assert guardado.id is not None
+    creado = repo.crear(usuario)
 
-    primer_intento = repo.marcar_usado(token_hash)
-    segundo_intento = repo.marcar_usado(token_hash)
+    assert creado.id is not None
+    assert creado.correo == "jugador@centro.cl"
 
-    assert primer_intento is True
-    assert segundo_intento is False
+    encontrado = repo.buscar_por_correo("jugador@centro.cl")
+
+    assert encontrado is not None
+    assert encontrado.id == creado.id
+
+    with pytest.raises(ConflictoError):
+        repo.crear(_construir_usuario("jugador@centro.cl"))
 
 
-def test_token_caducado_no_se_puede_marcar_usado(db_session, usuario_prueba):
-    repo = TokenRecuperacionRepository(db_session)
-    ahora = datetime.now(UTC)
-    token_hash = f"hash_expirado_{int(ahora.timestamp() * 1_000_000)}"
+def test_refresh_token_crear_buscar_y_revocar(db_session):
+    usuario_repo = UsuarioRepository(db_session)
+    token_repo = RefreshTokenRepository(db_session)
 
-    repo.crear(
-        TokenRecuperacion(
-            usuario_id=usuario_prueba.id,
-            token_hash=token_hash,
-            expira_en=ahora - timedelta(minutes=1),
-            usado=False,
-            creado_en=ahora - timedelta(minutes=16),
-        )
+    usuario = usuario_repo.crear(
+        _construir_usuario("refresh@centro.cl")
     )
 
-    resultado = repo.marcar_usado(token_hash)
+    ahora = datetime.now(timezone.utc)
 
-    assert resultado is False
-
-
-def test_invalidar_pendientes_y_contar_recientes(db_session, usuario_prueba):
-    repo = TokenRecuperacionRepository(db_session)
-    ahora = datetime.now(UTC)
-    marca = int(ahora.timestamp() * 1_000_000)
-    hash_1 = f"hash_pendiente_1_{marca}"
-    hash_2 = f"hash_pendiente_2_{marca}"
-
-    repo.crear(
-        TokenRecuperacion(
-            usuario_id=usuario_prueba.id,
-            token_hash=hash_1,
-            expira_en=ahora + timedelta(minutes=15),
-            usado=False,
-            creado_en=ahora - timedelta(minutes=2),
-        )
+    token = RefreshToken(
+        id=None,
+        usuario_id=usuario.id,
+        token_hash="hash_refresh_unico_001",
+        expira_en=ahora + timedelta(days=7),
+        revocado=False,
+        reemplazado_por=None,
+        creado_en=ahora,
     )
-    repo.crear(
-        TokenRecuperacion(
-            usuario_id=usuario_prueba.id,
-            token_hash=hash_2,
-            expira_en=ahora + timedelta(minutes=15),
-            usado=False,
+
+    creado = token_repo.crear(token)
+
+    assert creado.id is not None
+
+    buscado = token_repo.buscar_por_hash("hash_refresh_unico_001")
+
+    assert buscado is not None
+    assert buscado.revocado is False
+
+    token_repo.revocar(creado.id)
+
+    revocado = token_repo.buscar_por_hash("hash_refresh_unico_001")
+
+    assert revocado is not None
+    assert revocado.revocado is True
+
+
+def test_refresh_token_revocado_y_revocar_todos(db_session):
+    usuario_repo = UsuarioRepository(db_session)
+    token_repo = RefreshTokenRepository(db_session)
+
+    usuario = usuario_repo.crear(
+        _construir_usuario("multi_refresh@centro.cl")
+    )
+
+    ahora = datetime.now(timezone.utc)
+
+    t1 = token_repo.crear(
+        RefreshToken(
+            id=None,
+            usuario_id=usuario.id,
+            token_hash="hash_multi_001",
+            expira_en=ahora + timedelta(days=7),
+            revocado=False,
+            reemplazado_por=None,
             creado_en=ahora,
         )
     )
 
-    recientes = repo.contar_recientes(
-        usuario_id=usuario_prueba.id,
-        desde=ahora - timedelta(minutes=15),
+    t2 = token_repo.crear(
+        RefreshToken(
+            id=None,
+            usuario_id=usuario.id,
+            token_hash="hash_multi_002",
+            expira_en=ahora + timedelta(days=7),
+            revocado=False,
+            reemplazado_por=None,
+            creado_en=ahora,
+        )
     )
-    assert recientes == 2
 
-    repo.invalidar_pendientes(usuario_prueba.id)
+    token_repo.revocar(t1.id)
 
-    assert repo.marcar_usado(hash_1) is False
-    assert repo.marcar_usado(hash_2) is False
+    reutilizado = token_repo.buscar_por_hash("hash_multi_001")
+
+    assert reutilizado is not None
+    assert reutilizado.revocado is True
+
+    token_repo.revocar_todos(usuario.id)
+
+    segundo = token_repo.buscar_por_hash("hash_multi_002")
+
+    assert segundo is not None
+    assert segundo.revocado is True
+    assert t2.usuario_id == usuario.id
+
+
+def test_persistir_token_version(db_session):
+    repo = UsuarioRepository(db_session)
+
+    usuario = repo.crear(
+        _construir_usuario("version@centro.cl")
+    )
+
+    assert usuario.token_version == 0
+
+    usuario.token_version += 1
+    repo.actualizar(usuario)
+
+    db_session.expire_all()
+
+    encontrado = repo.buscar_por_id(usuario.id)
+
+    assert encontrado is not None
+    assert encontrado.token_version == 1

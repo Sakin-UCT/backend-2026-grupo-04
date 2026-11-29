@@ -1,29 +1,45 @@
 @baseUrl = http://127.0.0.1:8000
+@password = {{$dotenv SEED_ENCARGADO_PASSWORD}}
 
 ### ============================================================================
-### 1. LISTAR RESERVAS (Sin filtros, verifica las 2 reservas creadas por seed.py)
-### Esperado: 200 OK (Respuesta paginada con items, total, pagina, limite, total_paginas)
+### 0. LOGIN COMO ENCARGADO
+### Esperado: 200 OK
 ### ============================================================================
-GET {{baseUrl}}/reservas/
+# @name login
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+    "correo": "encargado@gamer.cl",
+    "password": "{{password}}"
+}
+
+###
+@token = {{login.response.body.$.access_token}}
+
+### ============================================================================
+### 1. LISTAR RESERVAS
+### Esperado: 200 OK (Respuesta paginada)
+### ============================================================================
+GET {{baseUrl}}/reservas
 Accept: application/json
-
+Authorization: Bearer {{token}}
 
 ### ============================================================================
 ### 2. LISTAR RESERVAS CON FILTRO, ORDEN Y PAGINACIÓN
-### Filtra por fecha del seed (2026-11-10), ordena por costo descendente, página 1, límite 5
-### Esperado: 200 OK (Primer item debe ser Reserva ID 1 con costo 9000.0, luego ID 2 con 4500.0)
+### Esperado: 200 OK
 ### ============================================================================
-GET {{baseUrl}}/reservas/?fecha=2026-11-10&ordenar_por=costo&direccion=desc&pagina=1&limite=5
+GET {{baseUrl}}/reservas?fecha=2026-11-10&ordenar_por=costo&direccion=desc&pagina=1&limite=5
 Accept: application/json
-
+Authorization: Bearer {{token}}
 
 ### ============================================================================
-### 3. OBTENER RESERVA POR ID EXISTENTE (Del seed: ID 1)
+### 3. OBTENER RESERVA POR ID EXISTENTE
 ### Esperado: 200 OK
 ### ============================================================================
 GET {{baseUrl}}/reservas/1
 Accept: application/json
-
+Authorization: Bearer {{token}}
 
 ### ============================================================================
 ### 4. OBTENER RESERVA INEXISTENTE
@@ -31,99 +47,188 @@ Accept: application/json
 ### ============================================================================
 GET {{baseUrl}}/reservas/999
 Accept: application/json
-
+Authorization: Bearer {{token}}
 
 ### ============================================================================
-### 5. CREAR RESERVA VÁLIDA (También usada para comprobar PERSISTENCIA)
-### Estación 1 (PC Gama Alta, 4500/h), Turno 18:00-20:00 (2h) -> Costo esperado: 9000.0
-### Esperado: 201 Created (Actualizado de 200 OK a 201 Created)
+### 5. CREAR RESERVA VÁLIDA
+### Estación 1: tarifa de 4500/h, duración de 2 horas.
+### Esperado: 201 Created (Costo: 9000.0)
 ### ============================================================================
-POST {{baseUrl}}/reservas/
+# @name crearReserva
+POST {{baseUrl}}/reservas
 Content-Type: application/json
+Authorization: Bearer {{token}}
 
 {
-  "cliente_id": 1,
-  "estacion_id": 1,
-  "fecha": "2026-11-10",
-  "turno": "18:00-20:00"
+    "cliente_id": 1,
+    "estacion_id": 1,
+    "fecha": "2026-11-10",
+    "turno": "18:00-20:00"
 }
 
+###
+@reservaId = {{crearReserva.response.body.$.id}}
 
 ### ============================================================================
-### 6. REGLA DE NEGOCIO RN1: Conflicto de horario en misma estación, fecha y turno
-### La Reserva ID 1 del seed ya ocupa estacion_id=1 el 2026-11-10 en turno "10:00-12:00"
-### Esperado: 409 Conflict (Actualizado de 400 en Parte 1 a 409 CONFLICT en Parte 2)
+### 6. RN1: CONFLICTO DE HORARIO EN MISMA ESTACIÓN, FECHA Y TURNO
+### La reserva ID 1 del seed ocupa el turno 10:00-12:00.
+### Esperado: 409 Conflict (CONFLICT)
 ### ============================================================================
-POST {{baseUrl}}/reservas/
+POST {{baseUrl}}/reservas
 Content-Type: application/json
+Authorization: Bearer {{token}}
 
 {
-  "cliente_id": 2,
-  "estacion_id": 1,
-  "fecha": "2026-11-10",
-  "turno": "10:00-12:00"
+    "cliente_id": 2,
+    "estacion_id": 1,
+    "fecha": "2026-11-10",
+    "turno": "10:00-12:00"
 }
 
-
 ### ============================================================================
-### 7. REGLA DE NEGOCIO RN2: Reservar estación en_mantencion o fuera_de_servicio
-### La Estación ID 2 ("PS5-01") fue creada en estado "en_mantencion" por seed.py
+### 7. RN2: RESERVAR ESTACIÓN EN MANTENCIÓN
+### La estación ID 2 del seed está en_mantencion.
 ### Esperado: 400 Bad Request (BUSINESS_RULE_VIOLATION)
 ### ============================================================================
-POST {{baseUrl}}/reservas/
+POST {{baseUrl}}/reservas
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+    "cliente_id": 1,
+    "estacion_id": 2,
+    "fecha": "2026-11-10",
+    "turno": "12:00-14:00"
+}
+
+### ============================================================================
+### 8. RN3: COMPLETAR RESERVA SIN ESTAR EN CURSO
+### La reserva ID 1 está confirmada.
+### Esperado: 400 Bad Request (BUSINESS_RULE_VIOLATION)
+### ============================================================================
+PATCH {{baseUrl}}/reservas/1
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+    "estado": "completada"
+}
+
+### ============================================================================
+### 9. RN3: COMPLETAR RESERVA QUE ESTÁ EN CURSO
+### La reserva ID 2 está en_curso.
+### Esperado: 200 OK
+### ============================================================================
+PATCH {{baseUrl}}/reservas/2
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+    "estado": "completada"
+}
+
+### ============================================================================
+### 10. CREAR RESERVA CON TURNO INVÁLIDO
+### Esperado: 422 Unprocessable Entity (VALIDATION_ERROR)
+### ============================================================================
+POST {{baseUrl}}/reservas
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+    "cliente_id": 1,
+    "estacion_id": 1,
+    "fecha": "2026-11-10",
+    "turno": "16:00-14:00"
+}
+
+### ============================================================================
+### 11. CREAR RESERVA CON CLIENTE INEXISTENTE
+### Esperado: 404 Not Found (RESOURCE_NOT_FOUND)
+### ============================================================================
+POST {{baseUrl}}/reservas
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+    "cliente_id": 999,
+    "estacion_id": 1,
+    "fecha": "2026-11-10",
+    "turno": "20:00-21:00"
+}
+
+### ============================================================================
+### 12. CREAR RESERVA CON ESTACIÓN INEXISTENTE
+### Esperado: 404 Not Found (RESOURCE_NOT_FOUND)
+### ============================================================================
+POST {{baseUrl}}/reservas
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+    "cliente_id": 1,
+    "estacion_id": 999,
+    "fecha": "2026-11-10",
+    "turno": "20:00-21:00"
+}
+
+### ============================================================================
+### 13. LISTAR RESERVAS CON PAGINACIÓN INVÁLIDA
+### Esperado: 422 Unprocessable Entity (VALIDATION_ERROR)
+### ============================================================================
+GET {{baseUrl}}/reservas?pagina=0&limite=5
+Accept: application/json
+Authorization: Bearer {{token}}
+
+### ============================================================================
+### 14. ELIMINAR RESERVA EXISTENTE
+### Elimina la reserva creada en el paso 5.
+### Esperado: 204 No Content
+### ============================================================================
+DELETE {{baseUrl}}/reservas/{{reservaId}}
+Authorization: Bearer {{token}}
+
+### ============================================================================
+### 15. ELIMINAR RESERVA INEXISTENTE
+### Esperado: 404 Not Found (RESOURCE_NOT_FOUND)
+### ============================================================================
+DELETE {{baseUrl}}/reservas/999
+Authorization: Bearer {{token}}
+
+### ============================================================================
+### 16. LISTAR RESERVAS SIN AUTENTICACIÓN
+### Esperado: 401 Unauthorized
+### ============================================================================
+GET {{baseUrl}}/reservas
+Accept: application/json
+
+### ============================================================================
+### 17. CREAR RESERVA SIN AUTENTICACIÓN
+### Esperado: 401 Unauthorized
+### ============================================================================
+POST {{baseUrl}}/reservas
 Content-Type: application/json
 
 {
-  "cliente_id": 1,
-  "estacion_id": 2,
-  "fecha": "2026-11-10",
-  "turno": "12:00-14:00"
+    "cliente_id": 1,
+    "estacion_id": 1,
+    "fecha": "2026-11-10",
+    "turno": "20:00-21:00"
 }
 
-
 ### ============================================================================
-### 8. REGLA DE NEGOCIO RN3 (Fallo): Pasar reserva a "completada" sin estar "en_curso"
-### La Reserva ID 1 del seed está en estado "confirmada" (no "en_curso")
-### Esperado: 400 Bad Request (BUSINESS_RULE_VIOLATION)
+### 18. ACTUALIZAR RESERVA SIN AUTENTICACIÓN
+### Esperado: 401 Unauthorized
 ### ============================================================================
 PATCH {{baseUrl}}/reservas/1
 Content-Type: application/json
 
 {
-  "estado": "completada"
+    "estado": "cancelada"
 }
 
-
 ### ============================================================================
-### 9. REGLA DE NEGOCIO RN3 (Éxito): Pasar a "completada" una reserva que SÍ está "en_curso"
-### La Reserva ID 2 del seed fue creada en estado "en_curso"
-### Esperado: 200 OK (Estado actualizado a "completada")
+### 19. ELIMINAR RESERVA SIN AUTENTICACIÓN
+### Esperado: 401 Unauthorized
 ### ============================================================================
-PATCH {{baseUrl}}/reservas/2
-Content-Type: application/json
-
-{
-  "estado": "completada"
-}
-
-
-### ============================================================================
-### 10. VALIDACIÓN DE FORMATO (422): Turno con hora fin menor a hora inicio o mal formato
-### Esperado: 422 Unprocessable Entity (VALIDATION_ERROR)
-### ============================================================================
-POST {{baseUrl}}/reservas/
-Content-Type: application/json
-
-{
-  "cliente_id": 1,
-  "estacion_id": 1,
-  "fecha": "2026-11-10",
-  "turno": "16:00-14:00"
-}
-
-
-### ============================================================================
-### 11. ELIMINAR RESERVA EXISTENTE (Elimina la Reserva ID 3 creada en el paso 5)
-### Esperado: 204 No Content
-### ============================================================================
-DELETE {{baseUrl}}/reservas/3
+DELETE {{baseUrl}}/reservas/1

@@ -27,10 +27,14 @@ def test_migraciones():
     with engine.begin() as connection:
         connection.execute(text(f'CREATE SCHEMA "{esquema}"'))
 
-    url_esquema = url.update_query_dict({"options": f"-csearch_path={esquema}"})
+    url_esquema = url.update_query_dict(
+        {"options": f"-csearch_path={esquema}"}
+    )
 
     entorno = os.environ.copy()
-    entorno["DATABASE_URL"] = url_esquema.render_as_string(hide_password=False)
+    entorno["DATABASE_URL"] = url_esquema.render_as_string(
+        hide_password=False
+    )
 
     engine_esquema = create_engine(url_esquema)
 
@@ -42,17 +46,17 @@ def test_migraciones():
             text=True,
         )
 
-        assert resultado.returncode == 0, resultado.stdout + resultado.stderr
+        assert resultado.returncode == 0, (
+            resultado.stdout + resultado.stderr
+        )
 
         return resultado.stdout
 
     try:
-        # Comprobar que existe una sola cabeza de migraciones.
         heads = ejecutar_alembic("heads")
 
         assert heads.count("(head)") == 1
 
-        # Aplicar todas las migraciones.
         ejecutar_alembic("upgrade", "head")
 
         tablas = set(inspect(engine_esquema).get_table_names())
@@ -70,25 +74,34 @@ def test_migraciones():
 
         assert tablas_esperadas.issubset(tablas)
 
-        # Comprobar que los modelos coinciden con las migraciones.
+        columnas = {
+            columna["name"]: columna
+            for columna in inspect(engine_esquema).get_columns("usuarios")
+        }
+
+        assert "token_version" in columnas
+        assert columnas["token_version"]["nullable"] is False
+
         ejecutar_alembic("check")
 
-        # Comprobar que las migraciones son reversibles.
         ejecutar_alembic("downgrade", "base")
 
-        tablas_restantes = set(inspect(engine_esquema).get_table_names())
-
-        assert not (tablas_esperadas - {"alembic_version"}).intersection(
-            tablas_restantes
+        tablas_restantes = set(
+            inspect(engine_esquema).get_table_names()
         )
 
-        # Comprobar que se pueden aplicar nuevamente.
+        assert not (
+            tablas_esperadas - {"alembic_version"}
+        ).intersection(tablas_restantes)
+
         ejecutar_alembic("upgrade", "head")
 
     finally:
         engine_esquema.dispose()
 
         with engine.begin() as connection:
-            connection.execute(text(f'DROP SCHEMA "{esquema}" CASCADE'))
+            connection.execute(
+                text(f'DROP SCHEMA "{esquema}" CASCADE')
+            )
 
         engine.dispose()

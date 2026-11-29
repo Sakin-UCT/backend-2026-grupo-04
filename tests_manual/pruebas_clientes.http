@@ -1,38 +1,37 @@
 @baseUrl = http://127.0.0.1:8000
+@password = {{$dotenv SEED_ENCARGADO_PASSWORD}}
 
 ### ============================================================================
-### 0. LOGIN (Obtiene access_token para las rutas protegidas de /clientes)
+### 0. LOGIN COMO ENCARGADO
+### Esperado: 200 OK
 ### ============================================================================
 # @name login
 POST {{baseUrl}}/auth/login
 Content-Type: application/json
 
 {
-  "correo": "encargado@gamer.cl",
-  "password": "CambiarEstaClaveDemo123!"
+    "correo": "encargado@gamer.cl",
+    "password": "{{password}}"
 }
 
 ###
-@token = {{login.response.body.access_token}}
-
+@token = {{login.response.body.$.access_token}}
 
 ### ============================================================================
-### 1. LISTAR CLIENTES (Verifica clientes iniciales del seed: IDs 1 y 2)
+### 1. LISTAR CLIENTES
 ### Esperado: 200 OK
 ### ============================================================================
-GET {{baseUrl}}/clientes/
+GET {{baseUrl}}/clientes
 Accept: application/json
 Authorization: Bearer {{token}}
 
-
 ### ============================================================================
-### 2. OBTENER CLIENTE POR ID EXISTENTE (Del seed)
+### 2. OBTENER CLIENTE POR ID EXISTENTE
 ### Esperado: 200 OK (Cliente ID 1: benito@gamer.cl)
 ### ============================================================================
 GET {{baseUrl}}/clientes/1
 Accept: application/json
 Authorization: Bearer {{token}}
-
 
 ### ============================================================================
 ### 3. OBTENER CLIENTE INEXISTENTE
@@ -42,66 +41,65 @@ GET {{baseUrl}}/clientes/999
 Accept: application/json
 Authorization: Bearer {{token}}
 
-
 ### ============================================================================
-### 4. CREAR CLIENTE VÁLIDO (Sin reservas, se creará con ID 3)
+### 4. CREAR CLIENTE VÁLIDO
 ### Esperado: 201 Created
 ### ============================================================================
-POST {{baseUrl}}/clientes/
+# @name crearCliente
+POST {{baseUrl}}/clientes
 Content-Type: application/json
 Authorization: Bearer {{token}}
 
 {
-  "nombre": "Camila Soto",
-  "correo": "camila.soto@gamer.cl",
-  "telefono": "+56955556666"
+    "nombre": "Camila Soto",
+    "correo": "camila.soto@gamer.cl",
+    "telefono": "+56955556666"
 }
 
+###
+@clienteId = {{crearCliente.response.body.$.id}}
 
 ### ============================================================================
-### 5. CREAR CLIENTE CON CORREO DUPLICADO (Ya existe en el seed: benito@gamer.cl)
+### 5. CREAR CLIENTE CON CORREO DUPLICADO
 ### Esperado: 409 Conflict (CONFLICT)
 ### ============================================================================
-POST {{baseUrl}}/clientes/
+POST {{baseUrl}}/clientes
 Content-Type: application/json
 Authorization: Bearer {{token}}
 
 {
-  "nombre": "Otro Benito",
-  "correo": "benito@gamer.cl",
-  "telefono": "+56999998888"
+    "nombre": "Otro Benito",
+    "correo": "benito@gamer.cl",
+    "telefono": "+56999998888"
 }
 
-
 ### ============================================================================
-### 6. CREAR CLIENTE CON DATOS INVÁLIDOS (Nombre de 1 letra y correo sin formato)
+### 6. CREAR CLIENTE CON DATOS INVÁLIDOS
 ### Esperado: 422 Unprocessable Entity (VALIDATION_ERROR)
 ### ============================================================================
-POST {{baseUrl}}/clientes/
+POST {{baseUrl}}/clientes
 Content-Type: application/json
 Authorization: Bearer {{token}}
 
 {
-  "nombre": "J",
-  "correo": "correo-invalido-sin-arroba",
-  "telefono": "+56912345678"
+    "nombre": "J",
+    "correo": "correo-invalido-sin-arroba",
+    "telefono": "+56912345678"
 }
 
-
 ### ============================================================================
-### 7. ACTUALIZAR CLIENTE EXISTENTE (Actualiza el cliente ID 3 recién creado)
+### 7. ACTUALIZAR CLIENTE EXISTENTE
 ### Esperado: 200 OK
 ### ============================================================================
-PATCH {{baseUrl}}/clientes/3
+PATCH {{baseUrl}}/clientes/{{clienteId}}
 Content-Type: application/json
 Authorization: Bearer {{token}}
 
 {
-  "nombre": "Camila Soto Actualizada",
-  "correo": "camila.actualizada@gamer.cl",
-  "telefono": "+56977778888"
+    "nombre": "Camila Soto Actualizada",
+    "correo": "camila.actualizada@gamer.cl",
+    "telefono": "+56977778888"
 }
-
 
 ### ============================================================================
 ### 8. ACTUALIZAR CLIENTE INEXISTENTE
@@ -112,27 +110,24 @@ Content-Type: application/json
 Authorization: Bearer {{token}}
 
 {
-  "nombre": "Fantasma",
-  "correo": "fantasma@gamer.cl",
-  "telefono": "+56900000000"
+    "nombre": "Fantasma",
+    "correo": "fantasma@gamer.cl",
+    "telefono": "+56900000000"
 }
 
-
 ### ============================================================================
-### 9. ELIMINAR CLIENTE CON RESERVAS ASOCIADAS (Cliente ID 1 tiene Reserva ID 1 en seed)
-### Esperado: 409 Conflict (CONFLICT - No se puede borrar porque tiene reservas)
+### 9. ELIMINAR CLIENTE CON RESERVAS ASOCIADAS
+### Esperado: 409 Conflict (CONFLICT)
 ### ============================================================================
 DELETE {{baseUrl}}/clientes/1
 Authorization: Bearer {{token}}
 
-
 ### ============================================================================
-### 10. ELIMINAR CLIENTE SIN RESERVAS (Elimina el cliente ID 3 creado en el paso 4)
+### 10. ELIMINAR CLIENTE SIN RESERVAS
 ### Esperado: 204 No Content
 ### ============================================================================
-DELETE {{baseUrl}}/clientes/3
+DELETE {{baseUrl}}/clientes/{{clienteId}}
 Authorization: Bearer {{token}}
-
 
 ### ============================================================================
 ### 11. ELIMINAR CLIENTE INEXISTENTE
@@ -140,3 +135,29 @@ Authorization: Bearer {{token}}
 ### ============================================================================
 DELETE {{baseUrl}}/clientes/999
 Authorization: Bearer {{token}}
+
+### ============================================================================
+### 12. LISTAR CLIENTES SIN AUTENTICACIÓN
+### Esperado: 401 Unauthorized
+### ============================================================================
+GET {{baseUrl}}/clientes
+Accept: application/json
+
+### ============================================================================
+### 13. CREAR CLIENTE SIN AUTENTICACIÓN
+### Esperado: 401 Unauthorized
+### ============================================================================
+POST {{baseUrl}}/clientes
+Content-Type: application/json
+
+{
+    "nombre": "Cliente Sin Autenticacion",
+    "correo": "sin.auth@gamer.cl",
+    "telefono": "+56912345678"
+}
+
+### ============================================================================
+### 14. ELIMINAR CLIENTE SIN AUTENTICACIÓN
+### Esperado: 401 Unauthorized
+### ============================================================================
+DELETE {{baseUrl}}/clientes/1

@@ -40,18 +40,30 @@ def _decodificar(token: str, tipo: str):
         )
     except jwt.PyJWTError:
         raise NoAutenticadoError(MENSAJE_ERROR) from None
+
     if datos.get("type") != tipo:
         raise NoAutenticadoError(MENSAJE_ERROR)
+
     return datos
 
 
 def crear_access_token(usuario_id: int, perfil: str, version: int = 0):
-    claims = {"sub": str(usuario_id), "perfil": perfil, "ver": version}
+    claims = {
+        "sub": str(usuario_id),
+        "perfil": perfil,
+        "ver": version,
+    }
     return _crear(claims, "access", ACCESS_MINUTOS)
 
 
 def decodificar_access_token(token: str):
-    return _decodificar(token, "access")
+    datos = _decodificar(token, "access")
+    version = datos.get("ver")
+
+    if type(version) is not int or version < 0:
+        raise NoAutenticadoError(MENSAJE_ERROR)
+
+    return datos
 
 
 def crear_token_recuperacion(usuario_id: int):
