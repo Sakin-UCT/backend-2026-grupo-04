@@ -34,14 +34,10 @@ def test_engine():
         pytest.fail("Las pruebas requieren PostgreSQL.")
 
     if not url.database or not url.database.endswith("_test"):
-        pytest.fail(
-            "La base de datos de pruebas debe terminar en _test."
-        )
+        pytest.fail("La base de datos de pruebas debe terminar en _test.")
 
     if database_url and url == make_url(database_url):
-        pytest.fail(
-            "TEST_DATABASE_URL no puede ser igual a DATABASE_URL."
-        )
+        pytest.fail("TEST_DATABASE_URL no puede ser igual a DATABASE_URL.")
 
     engine = create_engine(test_url)
 

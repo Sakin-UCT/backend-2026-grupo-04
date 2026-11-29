@@ -61,9 +61,7 @@ app.include_router(recuperacion.router)
 
 @app.get("/", tags=["Raíz"], summary="Estado de la API")
 def root():
-    return {
-        "mensaje": "API Centro Gamer funcionando. Ver documentación en /docs"
-    }
+    return {"mensaje": "API Centro Gamer funcionando. Ver documentación en /docs"}
 
 
 @app.get("/health", tags=["Raíz"])

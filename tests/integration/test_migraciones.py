@@ -27,14 +27,10 @@ def test_migraciones():
     with engine.begin() as connection:
         connection.execute(text(f'CREATE SCHEMA "{esquema}"'))
 
-    url_esquema = url.update_query_dict(
-        {"options": f"-csearch_path={esquema}"}
-    )
+    url_esquema = url.update_query_dict({"options": f"-csearch_path={esquema}"})
 
     entorno = os.environ.copy()
-    entorno["DATABASE_URL"] = url_esquema.render_as_string(
-        hide_password=False
-    )
+    entorno["DATABASE_URL"] = url_esquema.render_as_string(hide_password=False)
 
     engine_esquema = create_engine(url_esquema)
 
@@ -46,9 +42,7 @@ def test_migraciones():
             text=True,
         )
 
-        assert resultado.returncode == 0, (
-            resultado.stdout + resultado.stderr
-        )
+        assert resultado.returncode == 0, resultado.stdout + resultado.stderr
 
         return resultado.stdout
 
@@ -82,13 +76,11 @@ def test_migraciones():
         # Comprobar que las migraciones son reversibles.
         ejecutar_alembic("downgrade", "base")
 
-        tablas_restantes = set(
-            inspect(engine_esquema).get_table_names()
-        )
+        tablas_restantes = set(inspect(engine_esquema).get_table_names())
 
-        assert not (
-            tablas_esperadas - {"alembic_version"}
-        ).intersection(tablas_restantes)
+        assert not (tablas_esperadas - {"alembic_version"}).intersection(
+            tablas_restantes
+        )
 
         # Comprobar que se pueden aplicar nuevamente.
         ejecutar_alembic("upgrade", "head")
@@ -97,8 +89,6 @@ def test_migraciones():
         engine_esquema.dispose()
 
         with engine.begin() as connection:
-            connection.execute(
-                text(f'DROP SCHEMA "{esquema}" CASCADE')
-            )
+            connection.execute(text(f'DROP SCHEMA "{esquema}" CASCADE'))
 
         engine.dispose()
