@@ -36,7 +36,16 @@ def get_usuario_actual(
     if usuario is None or not usuario.activo:
         raise NoAutenticadoError("Usuario no encontrado o inactivo.")
 
-    if payload.get("ver", 0) != usuario.token_version:
-        raise NoAutenticadoError("Sesión invalidada. Inicia sesión nuevamente.")
+    ver = payload.get("ver")
+    if ver is None or isinstance(ver, bool):
+        raise NoAutenticadoError("Versión de token inválida.")
+
+    try:
+        token_ver = int(ver)
+    except (TypeError, ValueError) as err:
+        raise NoAutenticadoError("Versión de token inválida.") from err
+
+    if token_ver != usuario.token_version:
+        raise NoAutenticadoError("El token ha sido revocado.")
 
     return usuario
