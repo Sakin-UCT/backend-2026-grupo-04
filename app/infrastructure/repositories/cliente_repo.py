@@ -4,8 +4,8 @@ from app.infrastructure.models.cliente_model import ClienteModel
 from app.domain.cliente import Cliente
 from app.domain.excepciones import ConflictoError
 from app.infrastructure.mappers.cliente_mapper import (
-    cliente_to_domain,
-    cliente_to_model,
+    a_dominio as cliente_to_domain,
+    a_modelo as cliente_to_model,
 )
 
 

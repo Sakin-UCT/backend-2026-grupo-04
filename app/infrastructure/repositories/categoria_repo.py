@@ -4,8 +4,8 @@ from app.infrastructure.models.categoria_model import CategoriaModel
 from app.domain.categoria import Categoria
 from app.domain.excepciones import ConflictoError
 from app.infrastructure.mappers.categoria_mapper import (
-    categoria_to_domain,
-    categoria_to_model,
+    a_dominio as categoria_to_domain,
+    a_modelo as categoria_to_model,
 )
 
 

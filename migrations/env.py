@@ -8,6 +8,13 @@ from alembic import context
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from app.infrastructure.database import Base
+from app.infrastructure.models import categoria_model  # noqa: F401
+from app.infrastructure.models import cliente_model  # noqa: F401
+from app.infrastructure.models import estacion_model  # noqa: F401
+from app.infrastructure.models import refresh_token_model  # noqa: F401
+from app.infrastructure.models import reserva_model  # noqa: F401
+from app.infrastructure.models import token_recuperacion_model  # noqa: F401
+from app.infrastructure.models import usuario_model  # noqa: F401
 
 load_dotenv()
 
