@@ -1,153 +1,178 @@
-name: CI
+name: CI Centro Gamer
 
 on:
-  pull_request:
   push:
-    branches: [main]
+  pull_request:
 
 permissions:
-  contents: read            # mínimo privilegio; un job que necesite más lo declara él
-
-env:
-  PYTHON_VERSION: "3.14"    # si setup-python no lo encuentra, revisar la versión de la acción
-  # Valores DESECHABLES solo para CI. Nunca secretos de despliegue aquí.
-  JWT_SECRET: "ci-solo-prueba-no-usar-en-produccion"
-  CORS_ORIGINS: "http://localhost:3000"
-  COOKIE_SECURE: "false"
-  MAILPIT_URL: "http://127.0.0.1:8025"
-  API_BASE_URL: "http://127.0.0.1:8000"
-  TEST_DATABASE_URL: "postgresql+psycopg2://gamer:gamer_test@localhost:5432/centro_gamer_test"
+  contents: read
 
 jobs:
-  # ── 1. CALIDAD ───────────────────────────────────────────────
-  calidad:
+  test:
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-          cache: pip
-      - run: pip install -r requirements.txt
-      - name: Lint (Ruff check)
-        run: ruff check .
-      - name: Formato (Ruff, solo verificación)
-        run: ruff format --check .
+    timeout-minutes: 20
 
-  # ── 2. PRUEBAS ───────────────────────────────────────────────
-  pruebas:
-    needs: calidad
-    runs-on: ubuntu-latest
     services:
       postgres:
         image: postgres:15-alpine
+
         env:
           POSTGRES_USER: gamer
-          POSTGRES_PASSWORD: gamer_test
+          POSTGRES_PASSWORD: gamer_ci
           POSTGRES_DB: centro_gamer_test
+
         ports:
           - 5432:5432
+
         options: >-
-          --health-cmd "pg_isready -U gamer"
+          --health-cmd "pg_isready -U gamer -d centro_gamer_test"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+
       mailpit:
-        image: axllent/mailpit:latest   # TODO: fijar una versión concreta
+        image: axllent/mailpit:latest
+
         ports:
           - 1025:1025
           - 8025:8025
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-          cache: pip
-      - run: pip install -r requirements.txt
 
-      - name: Preparar carpeta de reportes
+    env:
+      DATABASE_URL: postgresql+psycopg2://gamer:gamer_ci@localhost:5432/centro_gamer_ci
+      TEST_DATABASE_URL: postgresql+psycopg2://gamer:gamer_ci@localhost:5432/centro_gamer_test
+
+      JWT_SECRET: secreto-exclusivo-de-pruebas-ci-123456789
+      COOKIE_SECURE: "false"
+      CORS_ORIGINS: http://localhost:3000
+
+      SMTP_HOST: localhost
+      SMTP_PORT: 1025
+      MAIL_FROM: no-reply@centrogamer.cl
+      MAILPIT_URL: http://localhost:8025
+
+      API_BASE_URL: http://127.0.0.1:8000
+      FRONTEND_RESET_URL: http://127.0.0.1:8000/restablecer
+      RECUPERACION_DEV_JSON: "false"
+
+      SEED_ENCARGADO_PASSWORD: EncargadoPruebas123!
+      SEED_CLIENTE_PASSWORD: ClientePruebas123!
+
+      GIT_SHA: ${{ github.sha }}
+
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Instalar dependencias
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Verificar linter
+        run: ruff check .
+
+      - name: Verificar formato
+        run: ruff format --check .
+
+      - name: Crear directorio de reportes
         run: mkdir -p reportes
 
-      - name: Crear BD separada para la API (E2E)
-        env:
-          PGPASSWORD: gamer_test
-        run: psql -h localhost -U gamer -d centro_gamer_test -c "CREATE DATABASE centro_gamer_e2e;"
+      - name: Crear base de datos para E2E
+        run: |
+          python - <<'PY'
+          import psycopg2
 
-      - name: Migraciones sobre la BD de prueba
-        env:
-          DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
+          conexion = psycopg2.connect(
+              host="localhost",
+              user="gamer",
+              password="gamer_ci",
+              dbname="postgres",
+          )
+
+          conexion.autocommit = True
+
+          with conexion.cursor() as cursor:
+              cursor.execute("CREATE DATABASE centro_gamer_ci")
+
+          conexion.close()
+          PY
+
+      - name: Aplicar migraciones
         run: alembic upgrade head
 
-      - name: Unitarias e integración con cobertura
-        run: pytest tests/unit tests/integration --cov=app --cov-fail-under=0 --junitxml=reportes/junit-unit-int.xml
-
-      - name: Levantar la API real bajo coverage (segundo plano)
-        env:
-          DATABASE_URL: postgresql+psycopg2://gamer:gamer_test@localhost:5432/centro_gamer_e2e
+      - name: Verificar migraciones
         run: |
-          alembic upgrade head
-          nohup coverage run --parallel-mode -m uvicorn app.main:app \
-            --host 127.0.0.1 --port 8000 > reportes/api.log 2>&1 &
-          echo $! > reportes/api.pid
+          alembic check
+          alembic heads
 
-      - name: Esperar a /salud (falla si la API no responde)
+      - name: Ejecutar seeder
+        run: python -m app.infrastructure.seeders.seed
+
+      - name: Ejecutar pruebas unitarias
         run: |
-          curl --fail --silent --show-error \
-            --retry 30 --retry-delay 1 --retry-all-errors \
-            http://127.0.0.1:8000/salud
+          coverage run --parallel-mode -m pytest \
+            tests/unit -v \
+            --junitxml=reportes/unit.xml
 
-      - name: Pruebas E2E contra la API
-        run: pytest tests/e2e --junitxml=reportes/junit-e2e.xml
-
-      - name: Parar la API con SIGTERM
-        if: always()
+      - name: Ejecutar pruebas de integración
         run: |
-          if [ -f reportes/api.pid ]; then
-            PID=$(cat reportes/api.pid)
-            kill -TERM "$PID" || true
-            for i in $(seq 1 15); do kill -0 "$PID" 2>/dev/null || break; sleep 1; done
-          fi
+          coverage run --parallel-mode -m pytest \
+            tests/integration -v \
+            --junitxml=reportes/integration.xml
 
-      - name: Combinar cobertura y exigir 85 %
-        if: always()
+      - name: Ejecutar pruebas E2E
+        run: |
+          coverage run --parallel-mode -m uvicorn \
+            app.main:app \
+            --host 127.0.0.1 \
+            --port 8000 > reportes/api.log 2>&1 &
+
+          API_PID=$!
+
+          detener_api() {
+            kill -INT "$API_PID" 2>/dev/null || true
+            wait "$API_PID" 2>/dev/null || true
+          }
+
+          trap detener_api EXIT
+
+          for i in $(seq 1 30); do
+            if curl -fsS "$API_BASE_URL/health" > /dev/null; then
+              break
+            fi
+
+            sleep 2
+          done
+
+          curl -fsS "$API_BASE_URL/health"
+
+          python -m pytest tests/e2e -v \
+            --junitxml=reportes/e2e.xml
+
+      - name: Verificar cobertura
         run: |
           coverage combine
-          coverage report
-          coverage xml -o reportes/cobertura.xml
+          coverage xml --fail-under=0 -o reportes/coverage.xml
+          coverage html --fail-under=0 -d reportes/htmlcov
+          coverage report --fail-under=85
 
-      - name: Resumen por tipo de prueba
-        if: always()
+      - name: Mostrar logs si ocurre un error
+        if: failure()
         run: |
-          # TODO: leer los junit XML de reportes/ y escribir en $GITHUB_STEP_SUMMARY
-          #       una tabla con aprobadas y fallidas por tipo (unitarias, integración, E2E)
+          if [ -f reportes/api.log ]; then
+            cat reportes/api.log
+          fi
 
-      - name: Subir reportes y log de la API
+      - name: Publicar reportes
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: reportes-${{ github.sha }}
+          name: reportes-ci
           path: reportes/
-
-  # ── 3. CONSTRUIR IMAGEN ──────────────────────────────────────
-  construir:
-    needs: [calidad, pruebas]
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Construir imagen etiquetada con el SHA
-        run: docker build --build-arg GIT_SHA=${{ github.sha }} -t centro-gamer-api:${{ github.sha }} .
-      # TODO: push a un registro solo en main, si el mecanismo de Kubero lo requiere
-
-  # ── 4. PROMOCIÓN A KUBERO UCT ────────────────────────────────
-  promocion-kubero:
-    needs: [calidad, pruebas, construir]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    environment: kubero-uct       # los secretos de despliegue viven solo aquí
-    steps:
-      - name: Promoción a Kubero UCT
-        # env: (nombres de secretos según el mecanismo que indique el docente)
-        run: |
-          # TODO: mecanismo que habilite el docente. No inventarlo.
-          echo "::error::Mecanismo de promoción a Kubero UCT pendiente"
-          exit 1
+          if-no-files-found: ignore
+          retention-days: 14

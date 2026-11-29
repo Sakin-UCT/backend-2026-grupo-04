@@ -3,19 +3,26 @@ services:
     image: postgres:15-alpine
     container_name: centro_gamer_db
     restart: always
+
     environment:
       POSTGRES_USER: ${POSTGRES_USER}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB}
+
     ports:
-      - "127.0.0.1:${POSTGRES_PORT}:5432"
+      - "${POSTGRES_PORT:-5432}:5432"
+
     volumes:
       - postgres_data:/var/lib/postgresql/data
+
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      test:
+        - CMD-SHELL
+        - pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}
       interval: 5s
       timeout: 5s
       retries: 10
+
     networks:
       - backend-network
 
@@ -23,50 +30,59 @@ services:
     image: dpage/pgadmin4:latest
     container_name: centro_gamer_pgadmin
     restart: always
+
     environment:
       PGADMIN_DEFAULT_EMAIL: ${PGADMIN_DEFAULT_EMAIL}
       PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_DEFAULT_PASSWORD}
+
     ports:
-      - "127.0.0.1:${PGADMIN_PORT}:80"
+      - "${PGADMIN_PORT:-5050}:80"
+
     depends_on:
       postgres_db:
         condition: service_healthy
+
     networks:
       - backend-network
 
   mailpit:
     image: axllent/mailpit:latest
     container_name: centro_gamer_mailpit
-    restart: always
+    restart: unless-stopped
+
     ports:
-      - "127.0.0.1:8025:8025"
+      - "1025:1025"
+      - "8025:8025"
+
     networks:
       - backend-network
 
   api:
     build:
       context: .
-      args:
-        GIT_SHA: ${GIT_SHA:-desarrollo}
+      dockerfile: Dockerfile
+
     container_name: centro_gamer_api
-    restart: always
+    restart: unless-stopped
+
+    env_file:
+      - .env
+
     environment:
       DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres_db:5432/${POSTGRES_DB}
-      JWT_SECRET: ${JWT_SECRET}
-      CORS_ORIGINS: ${CORS_ORIGINS}
-      COOKIE_SECURE: ${COOKIE_SECURE:-false}
       SMTP_HOST: mailpit
-      SMTP_PORT: "1025"
-      MAIL_FROM: ${MAIL_FROM}
-      FRONTEND_RESET_URL: ${FRONTEND_RESET_URL}
-      RECUPERACION_DEV_JSON: ${RECUPERACION_DEV_JSON:-false}
+      SMTP_PORT: 1025
+      COOKIE_SECURE: "false"
+
     ports:
-      - "127.0.0.1:8000:8000"
+      - "${API_PORT:-8000}:8000"
+
     depends_on:
       postgres_db:
         condition: service_healthy
       mailpit:
         condition: service_started
+
     networks:
       - backend-network
 

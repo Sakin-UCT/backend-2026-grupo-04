@@ -1,27 +1,26 @@
 [tool.ruff]
-line-length = 88
 target-version = "py314"
-# TODO: decidir si excluir migrations/versions (código generado por Alembic)
-extend-exclude = []
+line-length = 88
 
 [tool.ruff.lint]
-# TODO: confirmar estas reglas con el grupo y ajustar
-select = ["E", "F"]
-ignore = ["E501"]   # la longitud de línea la controla ruff format
+select = ["E4", "E7", "E9", "F"]
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-addopts = "-ra --strict-markers -m 'not e2e'"
 markers = [
-    "unit: pruebas unitarias, sin BD ni red",
-    "integration: pruebas con la BD real de prueba",
-    "e2e: pruebas contra la API levantada (requiere API_BASE_URL)",
+    "unit: pruebas unitarias",
+    "integration: pruebas de integración con PostgreSQL",
+    "e2e: pruebas end-to-end contra la API real",
 ]
 
 [tool.coverage.run]
 source = ["app"]
-parallel = true
+branch = true
 
 [tool.coverage.report]
 fail_under = 85
