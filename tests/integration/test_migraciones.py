@@ -59,7 +59,7 @@ def test_migraciones():
 
         tablas_esperadas = {
             "clientes",
-            "categorias",
+            "categorias_estacion",
             "estaciones",
             "reservas",
             "usuarios",

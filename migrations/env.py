@@ -19,8 +19,7 @@ from app.infrastructure.models import usuario_model  # noqa: F401
 load_dotenv()
 
 config = context.config
-config.set_main_option("sqlalchemy.url", os.getenv("DATABASE_URL"))
-
+config.set_main_option("sqlalchemy.url", os.getenv("DATABASE_URL").replace("%", "%%"))
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
