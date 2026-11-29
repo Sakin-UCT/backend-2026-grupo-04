@@ -1,0 +1,86 @@
+name: Deploy Centro Gamer
+
+on:
+  workflow_run:
+    workflows:
+      - Build Centro Gamer
+    types:
+      - completed
+    branches:
+      - main
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: kubero-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.event.workflow_run.conclusion == 'success'
+
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    environment: production
+
+    env:
+      KUBERO_TOKEN: ${{ secrets.KUBERO_TOKEN }}
+      KUBERO_RESTART_URL: ${{ vars.KUBERO_RESTART_URL }}
+      KUBERO_APP_URL: ${{ vars.KUBERO_APP_URL }}
+
+    steps:
+      - name: Descargar información de la imagen publicada
+        uses: actions/download-artifact@v4
+        with:
+          name: imagen-publicada
+          path: publicacion
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          run-id: ${{ github.event.workflow_run.id }}
+
+      - name: Verificar configuración
+        run: |
+          test -n "$KUBERO_TOKEN"
+          test -n "$KUBERO_RESTART_URL"
+          test -n "$KUBERO_APP_URL"
+
+      - name: Reiniciar aplicación en Kubero
+        run: |
+          curl --fail-with-body \
+            --silent \
+            --show-error \
+            --max-time 30 \
+            --request GET \
+            --header "Authorization: Bearer $KUBERO_TOKEN" \
+            --output /dev/null \
+            "$KUBERO_RESTART_URL"
+
+      - name: Verificar aplicación desplegada
+        run: |
+          REVISION=$(cat publicacion/revision.txt)
+
+          for i in $(seq 1 30); do
+
+            RESPUESTA=$(curl -fsS \
+              --max-time 10 \
+              "${KUBERO_APP_URL%/}/health" || true)
+
+            if echo "$RESPUESTA" | jq -e \
+              --arg revision "$REVISION" \
+              '.status == "ok" and .git_sha == $revision' \
+              > /dev/null 2>&1; then
+
+              echo "Despliegue verificado correctamente."
+              echo "Revision: $REVISION"
+              exit 0
+
+            fi
+
+            sleep 5
+
+          done
+
+          echo "No se pudo verificar la revisión desplegada."
+          exit 1
