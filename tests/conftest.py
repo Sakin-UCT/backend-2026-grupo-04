@@ -1,8 +1,11 @@
 import os
+import subprocess
+import sys
+from uuid import uuid4
 
 import pytest
 from dotenv import load_dotenv
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.orm import Session
 
@@ -11,17 +14,6 @@ load_dotenv()
 
 @pytest.fixture(scope="session")
 def test_engine():
-    from app.infrastructure.database import Base
-    from app.infrastructure.models import (  # noqa: F401
-        categoria_model,
-        cliente_model,
-        estacion_model,
-        refresh_token_model,
-        reserva_model,
-        token_recuperacion_model,
-        usuario_model,
-    )
-
     test_url = os.getenv("TEST_DATABASE_URL")
     database_url = os.getenv("DATABASE_URL")
 
@@ -39,14 +31,36 @@ def test_engine():
     if database_url and url == make_url(database_url):
         pytest.fail("TEST_DATABASE_URL no puede ser igual a DATABASE_URL.")
 
-    engine = create_engine(test_url)
+    esquema = f"pruebas_{uuid4().hex}"
 
-    Base.metadata.create_all(bind=engine)
+    engine_base = create_engine(url)
+
+    with engine_base.begin() as connection:
+        connection.execute(text(f'CREATE SCHEMA "{esquema}"'))
+
+    url_esquema = url.update_query_dict({"options": f"-csearch_path={esquema}"})
+
+    engine = create_engine(url_esquema)
+
+    entorno = os.environ.copy()
+    entorno["DATABASE_URL"] = url_esquema.render_as_string(hide_password=False)
 
     try:
+        subprocess.run(
+            [sys.executable, "-m", "alembic", "upgrade", "head"],
+            env=entorno,
+            check=True,
+        )
+
         yield engine
+
     finally:
         engine.dispose()
+
+        with engine_base.begin() as connection:
+            connection.execute(text(f'DROP SCHEMA "{esquema}" CASCADE'))
+
+        engine_base.dispose()
 
 
 @pytest.fixture
@@ -61,6 +75,7 @@ def db_session(test_engine):
 
     try:
         yield session
+
     finally:
         session.close()
 

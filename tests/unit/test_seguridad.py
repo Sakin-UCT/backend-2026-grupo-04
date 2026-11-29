@@ -1,7 +1,8 @@
-import jwt
 import hashlib
-import pytest
 from datetime import datetime, timedelta, timezone
+
+import jwt
+import pytest
 
 from app.domain.excepciones import NoAutenticadoError
 from app.infrastructure.security.jwt_handler import (
@@ -16,7 +17,6 @@ from app.infrastructure.security.token_hash import (
     hashear_refresh,
 )
 
-
 SECRETO = "secreto-de-prueba-con-mas-de-32-caracteres-ok"
 OTRO_SECRETO = "otro-secreto-distinto-con-mas-de-32-caracteres"
 
@@ -28,12 +28,15 @@ def fijar_secreto(monkeypatch):
 
 def _payload(**cambios):
     ahora = datetime.now(timezone.utc)
+
     base = {
         "sub": "1",
         "perfil": "cliente",
         "type": "access",
+        "ver": 0,
         "exp": ahora + timedelta(minutes=15),
     }
+
     base.update(cambios)
     return base
 
@@ -59,17 +62,20 @@ def test_jwt_valido_se_decodifica_con_sub_y_type_correctos():
 
 
 def test_jwt_rechazado_lanza_no_autenticado():
-
     token_firma_mala = jwt.encode(_payload(), OTRO_SECRETO, algorithm="HS256")
+
     with pytest.raises(NoAutenticadoError):
         decodificar_access_token(token_firma_mala)
 
     vencido = datetime.now(timezone.utc) - timedelta(minutes=1)
+
     token_vencido = jwt.encode(_payload(exp=vencido), SECRETO, algorithm="HS256")
+
     with pytest.raises(NoAutenticadoError):
         decodificar_access_token(token_vencido)
 
     token_none = jwt.encode(_payload(), None, algorithm="none")
+
     with pytest.raises(NoAutenticadoError):
         decodificar_access_token(token_none)
 
@@ -81,7 +87,9 @@ def test_jwt_rechazado_lanza_no_autenticado():
 
     sin_exp = _payload()
     del sin_exp["exp"]
+
     token_sin_exp = jwt.encode(sin_exp, SECRETO, algorithm="HS256")
+
     with pytest.raises(NoAutenticadoError):
         decodificar_access_token(token_sin_exp)
 
@@ -94,6 +102,7 @@ def test_refresh_token_opaco_y_hash_sha256():
     assert len(token_a) >= 43
 
     hash_a = hashear_refresh(token_a)
+
     assert hash_a == hashlib.sha256(token_a.encode("utf-8")).hexdigest()
     assert len(hash_a) == 64
     assert hash_a != token_a
@@ -103,4 +112,27 @@ def test_refresh_token_opaco_y_hash_sha256():
 
 def test_access_token_incluye_la_version_de_sesion():
     assert decodificar_access_token(crear_access_token(7, "cliente"))["ver"] == 0
+
     assert decodificar_access_token(crear_access_token(7, "cliente", 3))["ver"] == 3
+
+
+def test_access_sin_version_es_rechazado():
+    payload = _payload()
+    del payload["ver"]
+
+    token = jwt.encode(payload, SECRETO, algorithm="HS256")
+
+    with pytest.raises(NoAutenticadoError):
+        decodificar_access_token(token)
+
+
+@pytest.mark.parametrize("version", [None, "0", -1, False, 0.0])
+def test_access_con_version_invalida_es_rechazado(version):
+    token = jwt.encode(
+        _payload(ver=version),
+        SECRETO,
+        algorithm="HS256",
+    )
+
+    with pytest.raises(NoAutenticadoError):
+        decodificar_access_token(token)

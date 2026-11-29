@@ -1,20 +1,35 @@
 @baseUrl = http://127.0.0.1:8000
+@password = {{$dotenv SEED_ENCARGADO_PASSWORD}}
 
 ### ============================================================================
-### 1. LISTAR ESTACIONES (Verifica estaciones del seed: PC-01 disponible y PS5-01 en_mantencion)
+### 0. LOGIN COMO ENCARGADO
 ### Esperado: 200 OK
 ### ============================================================================
-GET {{baseUrl}}/estaciones/
+# @name login
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+    "correo": "encargado@gamer.cl",
+    "password": "{{password}}"
+}
+
+###
+@token = {{login.response.body.$.access_token}}
+
+### ============================================================================
+### 1. LISTAR ESTACIONES
+### Esperado: 200 OK (PC-01 disponible y PS5-01 en_mantencion)
+### ============================================================================
+GET {{baseUrl}}/estaciones
 Accept: application/json
 
-
 ### ============================================================================
-### 2. OBTENER ESTACIÓN POR ID EXISTENTE (Del seed: ID 1 -> PC-01)
-### Esperado: 200 OK
+### 2. OBTENER ESTACIÓN POR ID EXISTENTE
+### Esperado: 200 OK (Estación ID 1: PC-01)
 ### ============================================================================
 GET {{baseUrl}}/estaciones/1
 Accept: application/json
-
 
 ### ============================================================================
 ### 3. OBTENER ESTACIÓN INEXISTENTE
@@ -23,74 +38,122 @@ Accept: application/json
 GET {{baseUrl}}/estaciones/999
 Accept: application/json
 
-
 ### ============================================================================
-### 4. CREAR NUEVA ESTACIÓN VÁLIDA (Asociada a Categoría ID 2 "PS5" del seed)
-### Esperado: 201 Created (Corregido de 200 OK de la Parte 1 a 201 Created)
+### 4. CREAR NUEVA ESTACIÓN VÁLIDA
+### Esperado: 201 Created
 ### ============================================================================
-POST {{baseUrl}}/estaciones/
+# @name crearEstacion
+POST {{baseUrl}}/estaciones
 Content-Type: application/json
+Authorization: Bearer {{token}}
 
 {
-  "codigo": "PS5-02",
-  "ubicacion": "Zona Consolas - Box 3",
-  "estado": "disponible",
-  "categoria_id": 2
+    "codigo": "PS5-02",
+    "ubicacion": "Zona Consolas - Box 3",
+    "categoria_id": 2
 }
 
+###
+@estacionId = {{crearEstacion.response.body.$.id}}
 
 ### ============================================================================
-### 5. CREAR ESTACIÓN CON CÓDIGO DUPLICADO ("PC-01" ya existe en el seed)
+### 5. CREAR ESTACIÓN CON CÓDIGO DUPLICADO
 ### Esperado: 409 Conflict (CONFLICT)
 ### ============================================================================
-POST {{baseUrl}}/estaciones/
+POST {{baseUrl}}/estaciones
 Content-Type: application/json
+Authorization: Bearer {{token}}
 
 {
-  "codigo": "PC-01",
-  "ubicacion": "Zona VIP - Box Duplicado",
-  "estado": "disponible",
-  "categoria_id": 1
+    "codigo": "PC-01",
+    "ubicacion": "Zona VIP - Box Duplicado",
+    "categoria_id": 1
 }
-
 
 ### ============================================================================
 ### 6. CREAR ESTACIÓN CON CATEGORÍA INEXISTENTE
 ### Esperado: 404 Not Found (RESOURCE_NOT_FOUND)
 ### ============================================================================
-POST {{baseUrl}}/estaciones/
+POST {{baseUrl}}/estaciones
 Content-Type: application/json
+Authorization: Bearer {{token}}
 
 {
-  "codigo": "PC-99",
-  "ubicacion": "Zona VIP",
-  "estado": "disponible",
-  "categoria_id": 999
+    "codigo": "PC-99",
+    "ubicacion": "Zona VIP",
+    "categoria_id": 999
 }
 
-
 ### ============================================================================
-### 7. CREAR ESTACIÓN CON DATOS INVÁLIDOS (Código vacío / estado inválido)
+### 7. CREAR ESTACIÓN CON DATOS INVÁLIDOS
 ### Esperado: 422 Unprocessable Entity (VALIDATION_ERROR)
 ### ============================================================================
-POST {{baseUrl}}/estaciones/
+POST {{baseUrl}}/estaciones
 Content-Type: application/json
+Authorization: Bearer {{token}}
 
 {
-  "codigo": "",
-  "ubicacion": "Zona X",
-  "estado": "estado_inventado",
-  "categoria_id": 1
+    "codigo": "",
+    "ubicacion": "Zona X",
+    "categoria_id": 1
 }
 
-
 ### ============================================================================
-### 8. ACTUALIZAR ESTADO DE ESTACIÓN EXISTENTE (Estación ID 3 pasa a fuera_de_servicio)
+### 8. ACTUALIZAR ESTADO DE ESTACIÓN EXISTENTE
 ### Esperado: 200 OK
 ### ============================================================================
-PATCH {{baseUrl}}/estaciones/3
+PATCH {{baseUrl}}/estaciones/{{estacionId}}
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+    "estado": "fuera_de_servicio"
+}
+
+### ============================================================================
+### 9. ACTUALIZAR ESTACIÓN CON ESTADO INVÁLIDO
+### Esperado: 422 Unprocessable Entity (VALIDATION_ERROR)
+### ============================================================================
+PATCH {{baseUrl}}/estaciones/{{estacionId}}
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+    "estado": "estado_inventado"
+}
+
+### ============================================================================
+### 10. ACTUALIZAR ESTACIÓN INEXISTENTE
+### Esperado: 404 Not Found (RESOURCE_NOT_FOUND)
+### ============================================================================
+PATCH {{baseUrl}}/estaciones/999
+Content-Type: application/json
+Authorization: Bearer {{token}}
+
+{
+    "estado": "en_mantencion"
+}
+
+### ============================================================================
+### 11. CREAR ESTACIÓN SIN AUTENTICACIÓN
+### Esperado: 401 Unauthorized
+### ============================================================================
+POST {{baseUrl}}/estaciones
 Content-Type: application/json
 
 {
-  "estado": "fuera_de_servicio"
+    "codigo": "PC-SIN-AUTH",
+    "ubicacion": "Zona de pruebas",
+    "categoria_id": 1
+}
+
+### ============================================================================
+### 12. ACTUALIZAR ESTACIÓN SIN AUTENTICACIÓN
+### Esperado: 401 Unauthorized
+### ============================================================================
+PATCH {{baseUrl}}/estaciones/1
+Content-Type: application/json
+
+{
+    "estado": "en_mantencion"
 }

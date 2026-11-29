@@ -1,7 +1,6 @@
 from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
-
 from app.domain.excepciones import NoAutenticadoError
 from app.domain.usuario import Usuario
 from app.infrastructure.repositories.usuario_repo import UsuarioRepository
@@ -20,6 +19,7 @@ def get_usuario_actual(
 
     payload = decodificar_access_token(credenciales.credentials)
     sub = payload.get("sub")
+
     if sub is None:
         raise NoAutenticadoError("Token inválido.")
 
@@ -36,7 +36,7 @@ def get_usuario_actual(
     if usuario is None or not usuario.activo:
         raise NoAutenticadoError("Usuario no encontrado o inactivo.")
 
-    if payload.get("ver", 0) != usuario.token_version:
+    if payload.get("ver") != usuario.token_version:
         raise NoAutenticadoError("Sesión invalidada. Inicia sesión nuevamente.")
 
     return usuario

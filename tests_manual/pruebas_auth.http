@@ -1,0 +1,222 @@
+@baseUrl = http://127.0.0.1:8000
+@correo = usuario.auth@gamer.cl
+@password = ClaveManualPruebas123!
+
+# Completar con los valores Set-Cookie del login.
+@refresh = PEGAR_REFRESH_TOKEN
+@csrf = PEGAR_CSRF_TOKEN
+
+# Completar con los valores Set-Cookie de la renovación.
+@refreshNuevo = PEGAR_NUEVO_REFRESH_TOKEN
+@csrfNuevo = PEGAR_NUEVO_CSRF_TOKEN
+
+### ============================================================================
+### 1. REGISTRAR USUARIO
+### Esperado: 201 Created (perfil cliente)
+### ============================================================================
+POST {{baseUrl}}/auth/registro
+Content-Type: application/json
+
+{
+    "correo": "{{correo}}",
+    "password": "{{password}}"
+}
+
+### ============================================================================
+### 2. REGISTRAR CORREO DUPLICADO
+### Esperado: 409 Conflict
+### ============================================================================
+POST {{baseUrl}}/auth/registro
+Content-Type: application/json
+
+{
+    "correo": "{{correo}}",
+    "password": "{{password}}"
+}
+
+### ============================================================================
+### 3. REGISTRAR CON CONTRASEÑA INVÁLIDA
+### Esperado: 422 Unprocessable Entity
+### ============================================================================
+POST {{baseUrl}}/auth/registro
+Content-Type: application/json
+
+{
+    "correo": "password.invalida@gamer.cl",
+    "password": "123"
+}
+
+### ============================================================================
+### 4. LOGIN CON CONTRASEÑA INCORRECTA
+### Esperado: 401 Unauthorized
+### ============================================================================
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+    "correo": "{{correo}}",
+    "password": "PasswordIncorrecta123"
+}
+
+### ============================================================================
+### 5. LOGIN CON USUARIO INEXISTENTE
+### Esperado: 401 Unauthorized
+### ============================================================================
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+    "correo": "inexistente.auth@gamer.cl",
+    "password": "{{password}}"
+}
+
+### ============================================================================
+### 6. LOGIN CORRECTO
+### Esperado: 200 OK
+### Copiar refresh_token y csrf_token desde Set-Cookie.
+### ============================================================================
+# @name login
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+    "correo": "{{correo}}",
+    "password": "{{password}}"
+}
+
+###
+@access = {{login.response.body.$.access_token}}
+
+### ============================================================================
+### 7. CONSULTAR USUARIO AUTENTICADO
+### Esperado: 200 OK
+### ============================================================================
+GET {{baseUrl}}/auth/me
+Authorization: Bearer {{access}}
+
+### ============================================================================
+### 8. CONSULTAR USUARIO SIN TOKEN
+### Esperado: 401 Unauthorized
+### ============================================================================
+GET {{baseUrl}}/auth/me
+
+### ============================================================================
+### 9. CONSULTAR USUARIO CON TOKEN INVÁLIDO
+### Esperado: 401 Unauthorized
+### ============================================================================
+GET {{baseUrl}}/auth/me
+Authorization: Bearer token_invalido
+
+### ============================================================================
+### 10. RENOVAR SESIÓN SIN CSRF
+### Esperado: 403 Forbidden
+### ============================================================================
+POST {{baseUrl}}/auth/refresh
+Cookie: refresh_token={{refresh}}; csrf_token={{csrf}}
+
+### ============================================================================
+### 11. RENOVAR SESIÓN CON CSRF INCORRECTO
+### Esperado: 403 Forbidden
+### ============================================================================
+POST {{baseUrl}}/auth/refresh
+Cookie: refresh_token={{refresh}}; csrf_token={{csrf}}
+X-CSRF-Token: csrf_invalido
+
+### ============================================================================
+### 12. RENOVAR SESIÓN CORRECTAMENTE
+### Esperado: 200 OK
+### Copiar las nuevas cookies en refreshNuevo y csrfNuevo.
+### ============================================================================
+# @name renovar
+POST {{baseUrl}}/auth/refresh
+Cookie: refresh_token={{refresh}}; csrf_token={{csrf}}
+X-CSRF-Token: {{csrf}}
+
+###
+@accessNuevo = {{renovar.response.body.$.access_token}}
+
+### ============================================================================
+### 13. CONSULTAR USUARIO CON NUEVO ACCESS TOKEN
+### Esperado: 200 OK
+### ============================================================================
+GET {{baseUrl}}/auth/me
+Authorization: Bearer {{accessNuevo}}
+
+### ============================================================================
+### 14. REUTILIZAR REFRESH TOKEN ANTERIOR
+### Esperado: 401 Unauthorized
+### Debe revocar todos los refresh tokens del usuario.
+### ============================================================================
+POST {{baseUrl}}/auth/refresh
+Cookie: refresh_token={{refresh}}; csrf_token={{csrf}}
+X-CSRF-Token: {{csrf}}
+
+### ============================================================================
+### 15. INTENTAR UTILIZAR EL REFRESH TOKEN NUEVO REVOCADO
+### Esperado: 401 Unauthorized
+### ============================================================================
+POST {{baseUrl}}/auth/refresh
+Cookie: refresh_token={{refreshNuevo}}; csrf_token={{csrfNuevo}}
+X-CSRF-Token: {{csrfNuevo}}
+
+### ============================================================================
+### 16. INICIAR SESIÓN NUEVAMENTE
+### Esperado: 200 OK
+### Actualizar refreshNuevo y csrfNuevo con estas cookies.
+### ============================================================================
+# @name loginLogout
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+    "correo": "{{correo}}",
+    "password": "{{password}}"
+}
+
+### ============================================================================
+### 17. CERRAR SESIÓN SIN CSRF
+### Esperado: 403 Forbidden
+### ============================================================================
+POST {{baseUrl}}/auth/logout
+Cookie: refresh_token={{refreshNuevo}}; csrf_token={{csrfNuevo}}
+
+### ============================================================================
+### 18. CERRAR SESIÓN CORRECTAMENTE
+### Esperado: 204 No Content
+### ============================================================================
+POST {{baseUrl}}/auth/logout
+Cookie: refresh_token={{refreshNuevo}}; csrf_token={{csrfNuevo}}
+X-CSRF-Token: {{csrfNuevo}}
+
+### ============================================================================
+### 19. RENOVAR SESIÓN DESPUÉS DEL LOGOUT
+### Esperado: 401 Unauthorized
+### ============================================================================
+POST {{baseUrl}}/auth/refresh
+Cookie: refresh_token={{refreshNuevo}}; csrf_token={{csrfNuevo}}
+X-CSRF-Token: {{csrfNuevo}}
+
+### ============================================================================
+### 20. BLOQUEO POR INTENTOS FALLIDOS
+### Ejecutar cinco veces esta solicitud.
+### Esperado: 401 Unauthorized en cada intento.
+### ============================================================================
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+    "correo": "{{correo}}",
+    "password": "PasswordIncorrecta123"
+}
+
+### ============================================================================
+### 21. LOGIN CORRECTO CON CUENTA BLOQUEADA
+### Esperado: 401 Unauthorized durante 15 minutos
+### ============================================================================
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+    "correo": "{{correo}}",
+    "password": "{{password}}"
+}

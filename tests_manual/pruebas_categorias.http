@@ -1,20 +1,35 @@
 @baseUrl = http://127.0.0.1:8000
+@password = {{$dotenv SEED_ENCARGADO_PASSWORD}}
 
 ### ============================================================================
-### 1. LISTAR CATEGORÍAS (Verifica datos iniciales del seed: IDs 1 y 2)
-### Esperado: 200 OK (Lista con "PC Gama Alta" y "PS5")
+### 0. LOGIN COMO ENCARGADO
+### Esperado: 200 OK
 ### ============================================================================
-GET {{baseUrl}}/categorias/
+# @name login
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+    "correo": "encargado@gamer.cl",
+    "password": "{{password}}"
+}
+
+###
+@token = {{login.response.body.$.access_token}}
+
+### ============================================================================
+### 1. LISTAR CATEGORÍAS
+### Esperado: 200 OK (PC Gama Alta y PS5)
+### ============================================================================
+GET {{baseUrl}}/categorias
 Accept: application/json
 
-
 ### ============================================================================
-### 2. OBTENER CATEGORÍA POR ID EXISTENTE (Creada por seed.py)
-### Esperado: 200 OK (Categoría ID 1 - "PC Gama Alta", tarifa_hora: 4500.0)
+### 2. OBTENER CATEGORÍA POR ID EXISTENTE
+### Esperado: 200 OK
 ### ============================================================================
 GET {{baseUrl}}/categorias/1
 Accept: application/json
-
 
 ### ============================================================================
 ### 3. OBTENER CATEGORÍA INEXISTENTE
@@ -23,47 +38,61 @@ Accept: application/json
 GET {{baseUrl}}/categorias/999
 Accept: application/json
 
-
 ### ============================================================================
-### 4. CREAR UNA NUEVA CATEGORÍA VÁLIDA (También sirve para prueba de persistencia)
-### Esperado: 201 Created (Retorna la categoría creada con ID 3)
+### 4. CREAR UNA NUEVA CATEGORÍA VÁLIDA
+### Esperado: 201 Created
 ### ============================================================================
-POST {{baseUrl}}/categorias/
+POST {{baseUrl}}/categorias
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
-  "nombre": "Simulador Racing VR",
-  "tarifa_hora": 6000.0,
-  "descripcion": "Cockpit con volante Direct Drive, pedales Load Cell y visor VR",
-  "plataforma": "Simulador"
+    "nombre": "Simulador Racing VR",
+    "tarifa_hora": 6000.0,
+    "descripcion": "Cockpit con volante Direct Drive, pedales Load Cell y visor VR",
+    "plataforma": "Simulador"
 }
 
-
 ### ============================================================================
-### 5. CREAR CATEGORÍA CON NOMBRE DUPLICADO (Conflicto con ID 1 del seed)
+### 5. CREAR CATEGORÍA CON NOMBRE DUPLICADO
 ### Esperado: 409 Conflict (CONFLICT)
 ### ============================================================================
-POST {{baseUrl}}/categorias/
+POST {{baseUrl}}/categorias
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
-  "nombre": "PC Gama Alta",
-  "tarifa_hora": 4500.0,
-  "descripcion": "Intento de duplicar categoría existente",
-  "plataforma": "PC"
+    "nombre": "PC Gama Alta",
+    "tarifa_hora": 4500.0,
+    "descripcion": "Intento de duplicar categoría existente",
+    "plataforma": "PC"
 }
 
-
 ### ============================================================================
-### 6. CREAR CATEGORÍA CON DATOS INVÁLIDOS (nombre muy corto y tarifa <= 0)
+### 6. CREAR CATEGORÍA CON DATOS INVÁLIDOS
 ### Esperado: 422 Unprocessable Entity (VALIDATION_ERROR)
 ### ============================================================================
-POST {{baseUrl}}/categorias/
+POST {{baseUrl}}/categorias
+Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
-  "nombre": "A",
-  "tarifa_hora": -1500.0,
-  "descripcion": "Tarifa negativa y nombre de 1 caracter",
-  "plataforma": "PC"
+    "nombre": "A",
+    "tarifa_hora": -1500.0,
+    "descripcion": "Tarifa negativa y nombre de 1 caracter",
+    "plataforma": "PC"
+}
+
+### ============================================================================
+### 7. CREAR CATEGORÍA SIN AUTENTICACIÓN
+### Esperado: 401 Unauthorized
+### ============================================================================
+POST {{baseUrl}}/categorias
+Content-Type: application/json
+
+{
+    "nombre": "Categoria sin autorizacion",
+    "tarifa_hora": 5000.0,
+    "descripcion": "Prueba de seguridad",
+    "plataforma": "PC"
 }

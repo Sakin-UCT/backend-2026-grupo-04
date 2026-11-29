@@ -1,203 +1,348 @@
-# Seguridad: contraseñas, access JWT, refresh token y token de recuperación
+# Seguridad — Kevin
 
-Documento de Kevin (Grupo 04, Centro Gamer). Describe lo implementado en
-`app/infrastructure/security/` (`password.py`, `jwt_handler.py`, `token_hash.py`),
-`app/domain/usuario.py`, `refresh_token_model.py` y `refresh_token_repo.py`, y cómo
-lo usan `AuthService` (Javier) y `RecuperacionService` (Joako).
+Este documento describe la implementación de contraseñas,
+access tokens JWT, refresh tokens y tokens de recuperación
+del proyecto Centro Gamer.
 
-## 1. Los tres tokens en una tabla
+## 1. Comparación de tokens
 
-| | Access token | Refresh token | Token de recuperación |
-|---|---|---|---|
-| Qué es | JWT firmado (HS256) | Cadena aleatoria opaca | JWT firmado (HS256) |
-| `type` | `access` | no aplica (no es JWT) | `recuperacion` |
+| Característica | Access token | Refresh token | Recuperación |
+| --- | --- | --- | --- |
+| Formato | JWT | Cadena opaca | JWT |
+| Algoritmo | HS256 | Aleatorio seguro | HS256 |
 | Duración | 15 minutos | 7 días | 15 minutos |
-| Claims | `sub`, `perfil`, `type`, `iat`, `exp` | ninguno | `sub`, `jti`, `type`, `iat`, `exp` |
-| Dónde viaja | Cabecera `Authorization: Bearer` | Cookie HttpOnly `refresh_token` | Correo (enlace o token) |
-| Qué se guarda en la BD | Nada (el servidor no guarda estado) | Solo su hash SHA-256 | Solo su hash SHA-256 (tabla de Joako) |
-| Para qué sirve | Acceder a la API | Pedir un access nuevo | Restablecer la contraseña una sola vez |
+| Propósito | Acceder a la API | Renovar sesión | Restablecer contraseña |
+| type | access | No aplica | recuperacion |
+| Transporte | Authorization Bearer | Cookie HttpOnly | Correo |
+| Almacenamiento | No se guarda directamente | Hash SHA-256 | Hash SHA-256 |
+| Revocación | token_version | Campo revocado | Campo usado |
 
-## 2. Contraseñas (Argon2id)
+## 2. Contraseñas mediante Argon2id
 
 ```mermaid
 flowchart TD
-    A["Registro: password en texto plano"] --> B["Schema: minimo 12 caracteres"]
-    B --> C["hashear_password: Argon2id con sal aleatoria"]
-    C --> D["Se guarda solo password_hash en usuarios"]
+    A[Registro de usuario] --> B[Validar contraseña]
+    B --> C[hashear_password]
+    C --> D[Argon2id con sal aleatoria]
+    D --> E[Guardar password_hash en PostgreSQL]
 
-    E["Login: correo y password"] --> F["buscar_por_correo"]
-    F --> G{"Existe, activo y no bloqueado?"}
-    G -- "no" --> X["401 Credenciales invalidas"]
-    G -- "si" --> H["verificar_password: recalcula con la sal del hash"]
-    H --> I{"Coincide?"}
-    I -- "no" --> J["intentos_fallidos + 1"]
-    J --> K{"5 intentos?"}
-    K -- "si" --> L["bloqueado_hasta = ahora + 15 min"]
-    K -- "no" --> X
-    L --> X
-    I -- "si" --> M["intentos_fallidos = 0 y se emite la sesion"]
+    F[Inicio de sesión] --> G[Consultar usuario]
+    G --> H[verificar_password]
+    H --> I{Contraseña correcta}
+    I -->|Sí| J[Emitir sesión]
+    I -->|No| K[Incrementar intentos fallidos]
+    K --> L{Cinco intentos}
+    L -->|Sí| M[Bloquear durante 15 minutos]
+    L -->|No| N[HTTP 401]
+    M --> N
 ```
 
-- Argon2id es lento y consume memoria a propósito: probar millones de claves contra una
-  base filtrada resulta carísimo.
-- El hash incluye su propia sal, así que la misma contraseña produce hashes distintos.
-- `verificar_password` devuelve `False` (nunca lanza ni revela detalles) si no coincide
-  o si el hash guardado no es válido.
-- Todos los fallos de login devuelven el mismo mensaje, para no revelar si el correo existe.
+Argon2id es un algoritmo diseñado para almacenar contraseñas
+de forma segura mediante un costo computacional y de memoria.
 
-## 3. Access JWT: emisión y validación
+El hash contiene una sal aleatoria.
+
+Dos contraseñas iguales pueden producir hashes diferentes.
+
+La contraseña original nunca se guarda en PostgreSQL.
+
+El archivo password.py implementa:
+
+- hashear_password
+- verificar_password
+
+verificar_password devuelve False cuando la contraseña
+no coincide o el hash presenta los errores contemplados
+por la implementación.
+
+## 3. Emisión de access tokens
 
 ```mermaid
 sequenceDiagram
     participant C as Cliente
     participant R as Router
+    participant S as AuthService
     participant J as jwt_handler
-    participant D as get_usuario_actual
-    C->>R: POST /auth/login (correo y password)
-    R->>J: crear_access_token(usuario_id, perfil)
-    J-->>R: JWT HS256 con sub, perfil, type=access, iat, exp (15 min)
-    R-->>C: access_token en el cuerpo JSON
-    C->>R: PATCH /estaciones/1 con Authorization Bearer
-    R->>D: get_usuario_actual
-    D->>J: decodificar_access_token(token)
-    J-->>D: payload validado o NoAutenticadoError
-    D->>D: int(sub), buscar_por_id, usuario activo
-    D-->>R: Usuario
-    R->>R: requiere_perfil("encargado")
-    R-->>C: 200 si tiene permiso, 403 si no
+
+    C->>R: POST /auth/login
+    R->>S: login(correo, password)
+    S->>S: Verificar credenciales
+    S->>J: crear_access_token(id, perfil, token_version)
+    J-->>S: JWT firmado con HS256
+    S-->>R: Sesion
+    R-->>C: Access token y cookies
 ```
 
-Qué valida `decodificar_access_token`, en orden:
+El access token contiene los siguientes claims:
+
+| Claim | Función |
+| --- | --- |
+| sub | Identificador del usuario |
+| perfil | Perfil del usuario |
+| ver | Versión actual del token del usuario |
+| type | Propósito access |
+| iat | Fecha de emisión |
+| exp | Fecha de expiración |
+
+El JWT se firma mediante JWT_SECRET utilizando HS256.
+
+El secreto debe configurarse mediante variables de entorno
+y nunca debe incorporarse al repositorio.
+
+## 4. Validación de access tokens
 
 ```mermaid
 flowchart TD
-    T["Token recibido"] --> A{"Firma valida con JWT_SECRET?"}
-    A -- "no" --> E["NoAutenticadoError -> 401"]
-    A -- "si" --> B{"Algoritmo permitido: solo HS256?"}
-    B -- "no, incluye none" --> E
-    B -- "si" --> C{"Tiene sub y exp?"}
-    C -- "no" --> E
-    C -- "si" --> D{"exp todavia no vencio?"}
-    D -- "no" --> E
-    D -- "si" --> F{"type es access?"}
-    F -- "no, por ejemplo recuperacion" --> E
-    F -- "si" --> G["Devuelve el payload"]
+    A[Access token recibido] --> B{Firma válida}
+    B -->|No| X[HTTP 401]
+    B -->|Sí| C{Algoritmo HS256 permitido}
+    C -->|No| X
+    C -->|Sí| D{Claims sub y exp presentes}
+    D -->|No| X
+    D -->|Sí| E{Token no expirado}
+    E -->|No| X
+    E -->|Sí| F{type es access}
+    F -->|No| X
+    F -->|Sí| G{ver es entero no negativo}
+    G -->|No| X
+    G -->|Sí| H[Obtener usuario desde PostgreSQL]
+    H --> I{Usuario existe y está activo}
+    I -->|No| X
+    I -->|Sí| J{ver coincide con token_version}
+    J -->|No| X
+    J -->|Sí| K[Usuario autenticado]
 ```
 
-| Validación | Ataque que evita |
-|---|---|
-| Firma con `JWT_SECRET` | Editar el payload (por ejemplo pasar de `cliente` a `encargado`) |
-| Algoritmo fijado (`algorithms=["HS256"]`) | Tokens con `alg: none` o con otro algoritmo declarado por el atacante |
-| `sub` y `exp` obligatorios | Tokens sin caducidad, que vivirían para siempre |
-| `exp` vencido | Reutilizar un token robado pasado el límite de 15 minutos |
-| `type == "access"` | Usar un token de recuperación (misma clave) como token de acceso, y al revés |
-| Mensaje de error genérico | Dar pistas sobre qué parte del ataque funcionó |
+La función decodificar_access_token valida la firma, el algoritmo,
+la expiración, los claims requeridos, el propósito y el formato
+de la versión.
 
-El `JWT_SECRET` se lee del entorno al momento de usarse; si falta, es un error de
-configuración del servidor (`ValueError`) y no un 401.
+get_usuario_actual consulta al usuario almacenado en PostgreSQL.
 
-## 4. Refresh token: ciclo de vida
+La versión recibida en el JWT debe coincidir con token_version.
+
+Los access tokens que no contienen ver o presentan una versión
+inválida son rechazados.
+
+## 5. Refresh tokens
+
+Los refresh tokens son cadenas aleatorias opacas generadas
+mediante secrets.token_urlsafe(32).
+
+No contienen información del usuario.
+
+La función hashear_refresh aplica SHA-256 y produce un hash
+hexadecimal de 64 caracteres.
+
+El token original se entrega mediante una cookie HttpOnly.
+
+En PostgreSQL solamente se almacena su hash.
+
+### Ciclo de vida
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Activo: login o refresh (crear)
-    Activo --> Rotado: POST /auth/refresh (revocar con reemplazado_por)
-    Activo --> Revocado: POST /auth/logout (revocar)
-    Activo --> Expirado: pasan 7 dias
-    Rotado --> Sospechoso: alguien lo presenta otra vez
-    Sospechoso --> [*]: revocar_todos del usuario y 401
+    [*] --> Activo: Login o refresh
+    Activo --> Rotado: Renovación
+    Activo --> Revocado: Logout o recuperación
+    Activo --> Expirado: Pasan 7 días
+
+    Rotado --> Reutilizado: Se presenta nuevamente
+    Reutilizado --> RevocadosTodos: Revocar refresh del usuario
+    RevocadosTodos --> [*]
+
     Revocado --> [*]
     Expirado --> [*]
 ```
 
-- `generar_refresh_token` usa `secrets.token_urlsafe(32)`: 32 bytes aleatorios
-  criptográficamente seguros. No contiene información.
-- `hashear_refresh` aplica SHA-256 y devuelve 64 caracteres hexadecimales. Solo ese hash
-  se guarda en `refresh_tokens.token_hash` (columna única).
-- El token en claro solo existe en la cookie `refresh_token` (HttpOnly, `path=/auth`,
-  `SameSite=lax`, `Secure` según `COOKIE_SECURE`). Nunca va en el cuerpo JSON.
-- SHA-256 alcanza (a diferencia de las contraseñas) porque el token ya es aleatorio y
-  largo: no hay nada que adivinar por fuerza bruta.
-- `/auth/refresh` y `/auth/logout` exigen además el token CSRF.
-
-## 5. Rotación, revocación y detección de reutilización
+## 6. Rotación de refresh tokens
 
 ```mermaid
 sequenceDiagram
     participant C as Cliente
-    participant S as AuthService.refrescar
+    participant S as AuthService
     participant P as RefreshTokenRepository
-    C->>S: POST /auth/refresh con cookie refresh_token
-    S->>P: buscar_por_hash(SHA-256 del token)
-    alt no existe
-        S-->>C: 401
-    else ya estaba revocado (reutilizacion)
+
+    C->>S: POST /auth/refresh
+    S->>P: buscar_por_hash(token_hash)
+    P-->>S: RefreshToken o None
+
+    alt Token inexistente
+        S-->>C: HTTP 401
+    else Token revocado
         S->>P: revocar_todos(usuario_id)
-        S-->>C: 401 y todas las sesiones cerradas
-    else vencido o usuario inactivo
-        S-->>C: 401
-    else valido
-        S->>P: crear(token nuevo)
-        S->>P: revocar(id viejo, reemplazado_por=id nuevo)
-        S-->>C: access nuevo y cookie con refresh nuevo
+        S-->>C: HTTP 401
+    else Token expirado o usuario inactivo
+        S-->>C: HTTP 401
+    else Token válido
+        S->>P: crear(nuevo_refresh)
+        S->>S: Emitir access con token_version actual
+        S->>P: revocar(token_anterior, reemplazado_por)
+        S-->>C: Access nuevo y cookies nuevas
     end
 ```
 
-- **Rotación:** cada refresh entrega un token nuevo e invalida el anterior, anotando en
-  `reemplazado_por` cuál lo reemplazó.
-- **Revocación:** `revocar` cierra una sesión (logout) y `revocar_todos` cierra todas las
-  sesiones activas de un usuario.
-- **Reutilización:** si alguien presenta un token que ya fue rotado, es señal de robo, y
-  se cierran todas las sesiones del usuario.
-- El repositorio recibe y devuelve entidades de dominio, usa los mappers de
-  infraestructura y ante un `IntegrityError` hace rollback y lanza `ConflictoError`.
-- Las fechas (`expira_en`, `creado_en`) usan `DateTime(timezone=True)` para poder
-  compararse con `datetime.now(timezone.utc)`.
+La rotación genera un refresh token nuevo y revoca el anterior.
 
-### Limitación conocida y mejora propuesta
+El campo reemplazado_por permite identificar el token sucesor.
 
-Hoy `revocar` actualiza sin condición. Si dos solicitudes presentan **a la vez** el mismo
-refresh token válido, ambas pasan la lectura y ambas emiten una sesión nueva: de un solo
-token nacen dos sesiones activas. (Se reprodujo en una simulación con dos sesiones de BD.)
+Si se reutiliza un refresh token revocado, se revocan todos
+los refresh tokens del usuario.
 
-Mejora propuesta, pendiente de acordar con Javier: que `revocar` use
-`UPDATE ... WHERE revocado = false` y devuelva `True` solo si esta llamada fue la que
-revocó. Si devuelve `False`, `AuthService` llamaría a `revocar_todos` y respondería 401.
-Al ser atómica en la base, solo una de las solicitudes concurrentes gana.
+Esta operación impide nuevas renovaciones mediante esos tokens,
+pero no invalida inmediatamente los access ya emitidos.
 
-## 6. Token de recuperación de contraseña
+## 7. Protección de cookies y CSRF
+
+| Propiedad | Refresh token | CSRF token |
+| --- | --- | --- |
+| HttpOnly | Sí | No |
+| Secure | Según COOKIE_SECURE | Según COOKIE_SECURE |
+| SameSite | lax | lax |
+| Propósito | Renovar sesión | Validar origen de la solicitud |
+
+La cookie refresh_token utiliza la ruta /auth.
+
+La protección CSRF utiliza una cookie y el encabezado
+X-CSRF-Token.
+
+```mermaid
+flowchart TD
+    A[POST refresh o logout] --> B[Leer cookie CSRF]
+    B --> C[Leer encabezado X-CSRF-Token]
+    C --> D{Ambos existen y coinciden}
+    D -->|No| E[HTTP 403]
+    D -->|Sí| F[Continuar operación]
+```
+
+En producción debe utilizarse HTTPS y COOKIE_SECURE=true.
+
+## 8. Token de recuperación
 
 ```mermaid
 sequenceDiagram
     participant U as Usuario
     participant S as RecuperacionService
     participant J as jwt_handler
-    participant T as Repo de recuperacion
-    U->>S: Solicita recuperar (correo)
+    participant T as TokenRecuperacionRepository
+
+    U->>S: Solicitar recuperación
     S->>J: crear_token_recuperacion(usuario_id)
-    J-->>S: JWT type=recuperacion con jti, 15 min
-    S->>T: crear(hash SHA-256 del token)
-    S-->>U: Envia el token por correo
-    U->>S: Restablecer (token, nueva_password)
-    S->>J: decodificar_token_recuperacion(token)
-    J-->>S: payload o NoAutenticadoError
-    S->>T: marcar_usado(hash)
-    T-->>S: True solo si ESTA llamada lo marco
-    alt ya usado
-        S-->>U: Rechazado
-    else primer uso
-        S->>S: nueva password con Argon2id
-        S-->>U: Contraseña cambiada
+    J-->>S: JWT de recuperación con jti
+    S->>T: Guardar hash SHA-256
+    S-->>U: Enviar token por correo
+
+    U->>S: Restablecer contraseña
+    S->>J: decodificar_token_recuperacion
+    J-->>S: Payload validado
+    S->>T: marcar_usado(token_hash)
+
+    alt Token utilizado o expirado
+        S-->>U: Solicitud rechazada
+    else Token válido
+        S->>S: Generar nuevo hash Argon2id
+        S->>S: Incrementar token_version
+        S->>S: Revocar refresh tokens
+        S->>T: Invalidar recuperaciones pendientes
+        S-->>U: Contraseña actualizada
     end
 ```
 
-- El `type=recuperacion` impide usarlo como access token, y viceversa.
-- El `jti` único hace que cada token tenga un hash distinto.
-- El uso único lo garantiza `marcar_usado`, atómico en la base (de Joako).
+El token de recuperación contiene:
 
-## 7. Resumen de diferencias
+- sub
+- jti
+- type
+- iat
+- exp
 
-- **Access:** vida corta, sin estado en el servidor, viaja en cada petición.
-- **Refresh:** vida larga, con estado (hash en BD), solo sirve para pedir otro access y
-  se rota en cada uso.
-- **Recuperación:** vida corta, de un solo uso, solo sirve para restablecer la contraseña.
+Su propósito es recuperacion y tiene una duración de 15 minutos.
+
+El campo jti proporciona un identificador único.
+
+El propósito del token impide utilizar un JWT de recuperación
+como access token.
+
+El repositorio garantiza el consumo individual de un solo uso
+mediante una actualización condicionada.
+
+## 9. Invalidación de access tokens
+
+Anteriormente, los access tokens podían continuar funcionando
+hasta su expiración después de restablecer la contraseña.
+
+Para solucionar este problema se incorporó token_version
+a la entidad Usuario y a la tabla usuarios.
+
+```mermaid
+flowchart LR
+    A["Access anterior: ver = 0"] --> C{Comparar versión}
+    B["PostgreSQL: token_version = 1"] --> C
+    C --> D[No coinciden]
+    D --> E[HTTP 401]
+```
+
+Después de un restablecimiento:
+
+1. Se actualiza el hash de la contraseña.
+2. Se incrementa token_version.
+3. Se revocan los refresh tokens anteriores.
+4. Se invalidan recuperaciones pendientes.
+
+El usuario debe autenticarse nuevamente para obtener un JWT
+con la versión actual.
+
+## 10. Pruebas de seguridad
+
+Archivo: tests/unit/test_seguridad.py
+
+Las pruebas comprueban:
+
+- Hash Argon2id diferente de la contraseña original.
+- Verificación de contraseña correcta.
+- Rechazo de contraseña incorrecta.
+- Decodificación de JWT válido.
+- Rechazo de firma incorrecta.
+- Rechazo de JWT expirado.
+- Rechazo de algoritmo none.
+- Rechazo de token con propósito incorrecto.
+- Rechazo de JWT sin expiración.
+- Generación de refresh tokens aleatorios.
+- Hash SHA-256 de refresh tokens.
+- Inclusión de la versión del usuario.
+- Rechazo de JWT sin claim ver.
+- Rechazo de versiones inválidas.
+
+El archivo tests/e2e/test_permisos.py comprueba el acceso
+según los perfiles cliente y encargado.
+
+El archivo tests/e2e/test_recuperacion.py comprueba la
+invalidación de sesiones anteriores.
+
+## 11. Limitaciones conocidas
+
+La rotación del refresh token realiza operaciones separadas
+de lectura, creación y revocación.
+
+Si llegan dos solicitudes concurrentes utilizando el mismo
+refresh token, ambas podrían superar la validación inicial.
+
+Una mejora futura consiste en coordinar estas operaciones
+mediante una transacción y una revocación condicionada.
+
+También se requiere coordinación transaccional entre login,
+refresh y recuperación para evitar inconsistencias ante
+operaciones concurrentes.
+
+## 12. Archivos asociados
+
+- app/domain/usuario.py
+- app/infrastructure/security/password.py
+- app/infrastructure/security/jwt_handler.py
+- app/infrastructure/security/token_hash.py
+- app/infrastructure/models/refresh_token_model.py
+- app/infrastructure/repositories/refresh_token_repo.py
+- app/presentation/schemas/auth_schemas.py
+- tests/unit/test_seguridad.py
+- tests/e2e/test_permisos.py
+- docs/diagramas/seguridad_kevin.md

@@ -107,3 +107,21 @@ def test_refresh_token_revocado_y_revocar_todos(db_session):
     assert segundo is not None
     assert segundo.revocado is True
     assert t2.usuario_id == usuario.id
+
+
+def test_persistir_token_version(db_session):
+    repo = UsuarioRepository(db_session)
+
+    usuario = repo.crear(_construir_usuario("version@centro.cl"))
+
+    assert usuario.token_version == 0
+
+    usuario.token_version += 1
+    repo.actualizar(usuario)
+
+    db_session.expire_all()
+
+    encontrado = repo.buscar_por_id(usuario.id)
+
+    assert encontrado is not None
+    assert encontrado.token_version == 1

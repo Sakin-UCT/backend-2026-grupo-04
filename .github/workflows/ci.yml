@@ -161,6 +161,9 @@ jobs:
           coverage html --fail-under=0 -d reportes/htmlcov
           coverage report --fail-under=85
 
+      - name: Verificar construcción Docker
+        run: docker build --build-arg GIT_SHA="$GIT_SHA" -t centro-gamer:ci .
+
       - name: Mostrar logs si ocurre un error
         if: failure()
         run: |

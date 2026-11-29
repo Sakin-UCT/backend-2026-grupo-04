@@ -47,12 +47,10 @@ def test_migraciones():
         return resultado.stdout
 
     try:
-        # Comprobar que existe una sola cabeza de migraciones.
         heads = ejecutar_alembic("heads")
 
         assert heads.count("(head)") == 1
 
-        # Aplicar todas las migraciones.
         ejecutar_alembic("upgrade", "head")
 
         tablas = set(inspect(engine_esquema).get_table_names())
@@ -70,10 +68,16 @@ def test_migraciones():
 
         assert tablas_esperadas.issubset(tablas)
 
-        # Comprobar que los modelos coinciden con las migraciones.
+        columnas = {
+            columna["name"]: columna
+            for columna in inspect(engine_esquema).get_columns("usuarios")
+        }
+
+        assert "token_version" in columnas
+        assert columnas["token_version"]["nullable"] is False
+
         ejecutar_alembic("check")
 
-        # Comprobar que las migraciones son reversibles.
         ejecutar_alembic("downgrade", "base")
 
         tablas_restantes = set(inspect(engine_esquema).get_table_names())
@@ -82,7 +86,6 @@ def test_migraciones():
             tablas_restantes
         )
 
-        # Comprobar que se pueden aplicar nuevamente.
         ejecutar_alembic("upgrade", "head")
 
     finally:

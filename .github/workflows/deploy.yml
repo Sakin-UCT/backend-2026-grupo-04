@@ -32,7 +32,24 @@ jobs:
       KUBERO_APP_URL: ${{ vars.KUBERO_APP_URL }}
 
     steps:
+      - name: Comprobar publicación
+        id: publicado
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BUILD_RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          OK=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN_ID/jobs?filter=latest" \
+            --jq '[.jobs[] | select(.name == "build" and .conclusion == "success")] | length')
+
+          if [ "$OK" = "1" ]; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+            echo "No se publicó una imagen. Despliegue omitido."
+          fi
+
       - name: Descargar información de la imagen publicada
+        if: steps.publicado.outputs.ok == 'true'
         uses: actions/download-artifact@v4
         with:
           name: imagen-publicada
@@ -41,12 +58,14 @@ jobs:
           run-id: ${{ github.event.workflow_run.id }}
 
       - name: Verificar configuración
+        if: steps.publicado.outputs.ok == 'true'
         run: |
           test -n "$KUBERO_TOKEN"
           test -n "$KUBERO_RESTART_URL"
           test -n "$KUBERO_APP_URL"
 
       - name: Reiniciar aplicación en Kubero
+        if: steps.publicado.outputs.ok == 'true'
         run: |
           curl --fail-with-body \
             --silent \
@@ -58,6 +77,7 @@ jobs:
             "$KUBERO_RESTART_URL"
 
       - name: Verificar aplicación desplegada
+        if: steps.publicado.outputs.ok == 'true'
         run: |
           REVISION=$(cat publicacion/revision.txt)
 

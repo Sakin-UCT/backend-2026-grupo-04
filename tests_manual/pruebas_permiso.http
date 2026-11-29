@@ -1,0 +1,200 @@
+@baseUrl = http://127.0.0.1:8000
+
+@passwordEncargado = {{$dotenv SEED_ENCARGADO_PASSWORD}}
+@passwordCliente = {{$dotenv SEED_CLIENTE_PASSWORD}}
+
+### ============================================================================
+### 1. LOGIN COMO CLIENTE
+### Esperado: 200 OK
+### ============================================================================
+# @name loginCliente
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+    "correo": "joako@gamer.cl",
+    "password": "{{passwordCliente}}"
+}
+
+###
+@tokenCliente = {{loginCliente.response.body.$.access_token}}
+
+### ============================================================================
+### 2. LOGIN COMO ENCARGADO
+### Esperado: 200 OK
+### ============================================================================
+# @name loginEncargado
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+    "correo": "encargado@gamer.cl",
+    "password": "{{passwordEncargado}}"
+}
+
+###
+@tokenEncargado = {{loginEncargado.response.body.$.access_token}}
+
+### ============================================================================
+### 3. CONSULTAR CATEGORÍAS SIN AUTENTICACIÓN
+### Esperado: 200 OK
+### ============================================================================
+GET {{baseUrl}}/categorias/
+
+### ============================================================================
+### 4. CONSULTAR ESTACIONES SIN AUTENTICACIÓN
+### Esperado: 200 OK
+### ============================================================================
+GET {{baseUrl}}/estaciones
+
+### ============================================================================
+### 5. CONSULTAR CLIENTES SIN AUTENTICACIÓN
+### Esperado: 401 Unauthorized
+### ============================================================================
+GET {{baseUrl}}/clientes
+
+### ============================================================================
+### 6. CONSULTAR CLIENTES COMO CLIENTE
+### Esperado: 200 OK
+### ============================================================================
+GET {{baseUrl}}/clientes
+Authorization: Bearer {{tokenCliente}}
+
+### ============================================================================
+### 7. CONSULTAR RESERVAS COMO CLIENTE
+### Esperado: 200 OK
+### ============================================================================
+GET {{baseUrl}}/reservas
+Authorization: Bearer {{tokenCliente}}
+
+### ============================================================================
+### 8. CREAR CATEGORÍA COMO CLIENTE
+### Esperado: 403 Forbidden
+### ============================================================================
+POST {{baseUrl}}/categorias/
+Authorization: Bearer {{tokenCliente}}
+Content-Type: application/json
+
+{
+    "nombre": "Categoría de permisos",
+    "tarifa_hora": 5000.0,
+    "descripcion": "Prueba de permisos",
+    "plataforma": "PC"
+}
+
+### ============================================================================
+### 9. CREAR CATEGORÍA COMO ENCARGADO
+### Esperado: 201 Created
+### ============================================================================
+POST {{baseUrl}}/categorias/
+Authorization: Bearer {{tokenEncargado}}
+Content-Type: application/json
+
+{
+    "nombre": "Categoría de permisos",
+    "tarifa_hora": 5000.0,
+    "descripcion": "Prueba de permisos",
+    "plataforma": "PC"
+}
+
+### ============================================================================
+### 10. CREAR ESTACIÓN COMO CLIENTE
+### Esperado: 403 Forbidden
+### ============================================================================
+POST {{baseUrl}}/estaciones
+Authorization: Bearer {{tokenCliente}}
+Content-Type: application/json
+
+{
+    "codigo": "PC-PERMISOS",
+    "ubicacion": "Zona de pruebas",
+    "estado": "disponible",
+    "categoria_id": 1
+}
+
+### ============================================================================
+### 11. CREAR ESTACIÓN COMO ENCARGADO
+### Esperado: 201 Created
+### ============================================================================
+# @name crearEstacion
+POST {{baseUrl}}/estaciones
+Authorization: Bearer {{tokenEncargado}}
+Content-Type: application/json
+
+{
+    "codigo": "PC-PERMISOS",
+    "ubicacion": "Zona de pruebas",
+    "estado": "disponible",
+    "categoria_id": 1
+}
+
+###
+@estacionId = {{crearEstacion.response.body.$.id}}
+
+### ============================================================================
+### 12. MODIFICAR ESTACIÓN SIN AUTENTICACIÓN
+### Esperado: 401 Unauthorized
+### ============================================================================
+PATCH {{baseUrl}}/estaciones/{{estacionId}}
+Content-Type: application/json
+
+{
+    "estado": "en_mantencion"
+}
+
+### ============================================================================
+### 13. MODIFICAR ESTACIÓN COMO CLIENTE
+### Esperado: 403 Forbidden
+### ============================================================================
+PATCH {{baseUrl}}/estaciones/{{estacionId}}
+Authorization: Bearer {{tokenCliente}}
+Content-Type: application/json
+
+{
+    "estado": "en_mantencion"
+}
+
+### ============================================================================
+### 14. MODIFICAR ESTACIÓN COMO ENCARGADO
+### Esperado: 200 OK
+### ============================================================================
+PATCH {{baseUrl}}/estaciones/{{estacionId}}
+Authorization: Bearer {{tokenEncargado}}
+Content-Type: application/json
+
+{
+    "estado": "en_mantencion"
+}
+
+### ============================================================================
+### 15. RESTAURAR ESTADO DE ESTACIÓN
+### Esperado: 200 OK
+### ============================================================================
+PATCH {{baseUrl}}/estaciones/{{estacionId}}
+Authorization: Bearer {{tokenEncargado}}
+Content-Type: application/json
+
+{
+    "estado": "disponible"
+}
+
+### ============================================================================
+### 16. ELIMINAR CLIENTE SIN AUTENTICACIÓN
+### Esperado: 401 Unauthorized
+### ============================================================================
+DELETE {{baseUrl}}/clientes/999999
+
+### ============================================================================
+### 17. ELIMINAR CLIENTE COMO CLIENTE
+### Esperado: 403 Forbidden
+### ============================================================================
+DELETE {{baseUrl}}/clientes/999999
+Authorization: Bearer {{tokenCliente}}
+
+### ============================================================================
+### 18. ELIMINAR CLIENTE INEXISTENTE COMO ENCARGADO
+### Esperado: 404 Not Found
+### Demuestra que supera la validación de permisos.
+### ============================================================================
+DELETE {{baseUrl}}/clientes/999999
+Authorization: Bearer {{tokenEncargado}}
