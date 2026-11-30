@@ -451,7 +451,11 @@ flowchart TD
     G --> H[Verificar health y SHA]
 ```
 
-El despliegue automático se encuentra implementado en el workflow, pendiente de completar su configuración y validación institucional.
+El workflow `deploy.yml` ya cuenta con la configuración institucional de Kubero y se ejecutó correctamente al reintentar el despliegue.
+
+La ejecución validada corresponde al commit `6fe23c8a625c59ccd0fe581d1b45380f6e36c135`. La comprobación de `/health` en producción devolvió `status: ok` y ese mismo `git_sha`.
+
+La ejecución exitosa mediante reintento confirma que la configuración de despliegue funciona. La activación automática de un nuevo despliegue después de aprobar una nueva revisión de CI debe comprobarse con una nueva revisión; no se considera validada únicamente por el reintento manual.
 
 ## Despliegue en Kubero UCT
 
@@ -464,9 +468,9 @@ El despliegue automático se encuentra implementado en el workflow, pendiente de
 | URL | https://centro-gamer.inf.uct.cl |
 | Swagger | https://centro-gamer.inf.uct.cl/docs |
 | Health | https://centro-gamer.inf.uct.cl/health |
-| Revisión desplegada | f6a9ab03aa50c7a9d026edf712d64d3063d34563 |
-| CI aprobado | Ejecución #84 |
-| Build aprobado | Ejecución #4 |
+| Revisión desplegada verificada | `6fe23c8a625c59ccd0fe581d1b45380f6e36c135` |
+| Estado de `/health` | `ok` |
+| Verificación | Reintento exitoso del workflow y comparación del SHA en producción |
 
 Imagen publicada:
 
@@ -499,9 +503,26 @@ Configurar:
 | KUBERO_RESTART_URL | Variable |
 | KUBERO_APP_URL | Variable |
 
-La URL y el mecanismo de reinicio deben corresponder a la API institucional autorizada.
+Valores configurados en el Environment `production`:
 
-El workflow verifica que `/health` devuelva el SHA esperado.
+| Nombre | Tipo | Valor |
+| --- | --- | --- |
+| `KUBERO_TOKEN` | Secret | Token de API de Kubero (no publicar su contenido) |
+| `KUBERO_RESTART_URL` | Variable | `https://kubero.inf.uct.cl/api/apps/grupo-4/production/centro-gamer/restart` |
+| `KUBERO_APP_URL` | Variable | `https://centro-gamer.inf.uct.cl` |
+
+La URL de reinicio y el método HTTP se contrastaron con la petición realizada por la interfaz institucional de Kubero: método `GET`, endpoint `/api/apps/grupo-4/production/centro-gamer/restart` y respuesta `200 OK`. El workflow envía el token mediante el encabezado `Authorization: Bearer`.
+
+El token debe mantenerse únicamente como Environment secret. No incluir tokens, cookies ni credenciales en el repositorio, los logs o la documentación.
+
+El endpoint `/health` se utiliza para comprobar la disponibilidad y el SHA publicado. La respuesta observada para la revisión validada fue:
+
+```json
+{
+  "status": "ok",
+  "git_sha": "6fe23c8a625c59ccd0fe581d1b45380f6e36c135"
+}
+```
 
 ## Verificación y persistencia
 
@@ -586,7 +607,7 @@ Las evidencias deben identificar la revisión correspondiente y no exponer contr
 - El proyecto corresponde a una API backend.
 - No incluye pagos ni notificaciones automáticas de reservas.
 - La recuperación de contraseña fue probada localmente mediante Mailpit. SMTP en Kubero sigue pendiente.
-- El despliegue automático requiere completar la configuración institucional.
+- La configuración institucional de Kubero y un despliegue mediante reintento del workflow fueron validados. Falta comprobar con una nueva revisión que la aprobación de CI active automáticamente el despliegue.
 - La rotación concurrente de refresh tokens y la atomicidad global de la invalidación de sesiones requieren mejoras transaccionales.
 - Reiniciar una aplicación con la etiqueta latest no garantiza por sí solo la descarga de una nueva imagen.
 
